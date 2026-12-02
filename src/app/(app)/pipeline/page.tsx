@@ -1,3 +1,7 @@
+import { Suspense } from "react";
+import { AddProductButton } from "@/components/research/add-product-button";
+import { canAddProduct, canAddRunningProduct } from "@/lib/domain/resources";
+import { getBrands } from "@/lib/server/queries/product";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDownIcon, KanbanSquareIcon } from "lucide-react";
@@ -7,7 +11,6 @@ import { PageHeader } from "@/components/common/page-header";
 import { STAGE_DOT } from "@/components/common/pills";
 import { PipelineCard } from "@/components/pipeline/product-card";
 import { ProductViewTabs } from "@/components/products/product-view-tabs";
-import { Button } from "@/components/ui/button";
 import { PRIORITY_RANK, STAGE_LABELS, STAGES } from "@/lib/domain/labels";
 import { can } from "@/lib/domain/permissions";
 import { requireUser } from "@/lib/server/auth/current-user";
@@ -30,7 +33,13 @@ const STAGE_TAG: Record<ProductStage, string> = {
 export default async function PipelinePage() {
   const user = await requireUser();
   const products = await listProducts(user);
-  const canCreate = can(user, "product.create");
+  const canCreate = canAddProduct(user);
+  const brands = canCreate ? (await getBrands(user)).filter((b) => b.active) : [];
+  const addButton = canCreate ? (
+    <Suspense>
+      <AddProductButton brands={brands} canResearch={can(user, "product.create")} canRunning={canAddRunningProduct(user)} />
+    </Suspense>
+  ) : null;
 
   const byStage = (stage: ProductStage): ProductRow[] => {
     const list = products.filter((p) => p.stage === stage);
@@ -45,14 +54,14 @@ export default async function PipelinePage() {
 
   return (
     <>
-      <PageHeader title="Products" description="Every product by stage. Click a card to open it." />
+      <PageHeader title="Products" description="Every product by stage. Click a card to open it." actions={addButton} />
       <ProductViewTabs current="board" count={products.length} />
       {products.length === 0 ? (
         <EmptyState
           icon={KanbanSquareIcon}
           title="The pipeline is empty"
-          description="Once a researcher adds a product on the Research page it appears here and moves through Research, Creative, Ready to Launch and Live."
-          action={canCreate ? <Button asChild><Link href="/research?add=1">Go to Research</Link></Button> : undefined}
+          description="Once someone adds a product with “Add Product” it appears here and moves through Research, Creative, Ready to Launch and Live."
+          action={addButton ?? undefined}
         />
       ) : (
         <>

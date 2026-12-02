@@ -129,7 +129,7 @@ src/generated/     Prisma client (generated, git-ignored)
   (Nov 2026: Products ▾ groups Products · Pipeline · Orders; Products ▾ / Admin ▾ / profile menus open on hover.)
 - **No slide-over panel.** Products open as a full page `/products/[id]` (back link + breadcrumb);
   `?task=<id>` opens and scrolls to a task.
-- **No global "New product".** Only the **Research** page has "Add product" (shortcut `C` → `/research?add=1`).
+- (Superseded by Round 14.) **No global "New product".** Only the **Research** page has "Add product" (shortcut `C` → `/research?add=1`).
 - **Dashboard** (`/dashboard`, was My Queue) per person: summary counts + their pending tasks.
 - **Creative** split into **Images** (image designer: website image, 3 ads, store listing) and **Videos**
   (video editor). Designers upload multiple images per task; Media Buyer/Admin 👍/👎 and comment on each
@@ -313,6 +313,14 @@ src/generated/     Prisma client (generated, git-ignored)
   (no Approve / Changes in the row); review rows show "Sent <date>" instead of the maker's due date. The stat strip hides zero
   counters (except "my open tasks"). Due column widened.
 - Website link card stacks vertically and truncates the link (no overflow in the side panel).
+
+## Round 14 (where to add products and creatives)
+- **Add Product** lives on **Products** (List `/products` and Board `/pipeline` headers, plus their empty states) and Home —
+  **not** on Research. The C shortcut, search and links open `/products?add=1`.
+- **Creative → "Add New Creative"** (`creative/add-creative-button.tsx`): **Existing product** = pick a live product the person
+  may edit (`batch.request` + `canEditProduct`) and request a new batch (same `requestBatchAction` as the product page's
+  "New batch"; shared fields in `creative/batch-fields.tsx`); **New product** = opens Add Product on "Already running" with new
+  creatives ticked (`NewProductDialog initialMode / initialWithBatch`). Shown to people with `batch.request` or `product.addRunning`.
 
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document

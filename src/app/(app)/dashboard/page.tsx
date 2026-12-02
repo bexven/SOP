@@ -168,7 +168,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           action={
             can(user, "product.create") ? (
               <Button asChild>
-                <Link href="/research?add=1">Add Product</Link>
+                <Link href="/products?add=1">Add Product</Link>
               </Button>
             ) : undefined
           }

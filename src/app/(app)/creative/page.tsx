@@ -7,7 +7,15 @@ import { PageHeader } from "@/components/common/page-header";
 import { BrandPill, DuePill } from "@/components/common/pills";
 import { Thumbnail } from "@/components/common/thumbnail";
 import { UserAvatar } from "@/components/common/user-avatar";
+import { AddCreativeButton } from "@/components/creative/add-creative-button";
 import { CreativeCard } from "@/components/creative/creative-card";
+import { can } from "@/lib/domain/permissions";
+import { canEditProduct } from "@/lib/domain/product-access";
+import { canAddRunningProduct } from "@/lib/domain/resources";
+import { productRef } from "@/lib/format";
+import { db } from "@/lib/server/db";
+import { getBrands } from "@/lib/server/queries/product";
+import { productScope } from "@/lib/server/services/brand-scope";
 import { FOLLOW_UP_LABELS, TASK_TYPE_LABELS } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/server/auth/current-user";
 import { getCreativeBoard, type CreativeRow } from "@/lib/server/queries/creative";
@@ -35,9 +43,33 @@ export default async function CreativePage({ searchParams }: PageProps<"/creativ
   const locked = source.rows.length - rows.length;
   const href = (w: string, v: string) => `/creative?who=${w}&view=${v}`;
 
+  // "Add New Creative": live products this person may request a batch for (role permission + Admin / assigned), and
+  // already-running products for people who can add them.
+  const canExisting = can(user, "batch.request");
+  const canNew = canAddRunningProduct(user);
+  const live = canExisting
+    ? await db.product.findMany({
+        where: { AND: [productScope(user)], stage: "LIVE" },
+        orderBy: { name: "asc" },
+        select: { id: true, number: true, name: true, mediaBuyerId: true, tasks: { select: { assigneeId: true } } },
+      })
+    : [];
+  const requestable = live
+    .filter((p) => canEditProduct(user, { mediaBuyerId: p.mediaBuyerId, assigneeIds: p.tasks.map((t) => t.assigneeId) }))
+    .map((p) => ({ id: p.id, name: p.name, ref: productRef(p.number) }));
+  const brands = canNew ? (await getBrands(user)).filter((b) => b.active) : [];
+
   return (
     <>
-      <PageHeader title="Creative" description="Image and video work across products. Open a task to add links, tick ready or review it." />
+      <PageHeader
+        title="Creative"
+        description="Image and video work across products. Open a task to add links, tick ready or review it."
+        actions={
+          canExisting || canNew ? (
+            <AddCreativeButton products={requestable} brands={brands} canExisting={canExisting} canNew={canNew} canResearch={can(user, "product.create")} />
+          ) : null
+        }
+      />
       <ViewTabs
         label="Whose work"
         tabs={[

@@ -11,7 +11,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { KillReason, ProductStage, TaskType } from "@/generated/prisma/enums";
+import type { KillReason, ProductStage } from "@/generated/prisma/enums";
 import { Field, fieldA11y } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,11 +38,11 @@ import { isTerminalStage, sendBackTargets } from "@/lib/domain/workflow";
 import { completeProductAction, requestBatchAction } from "@/lib/server/actions/campaign";
 import { deleteProductAction, killProductAction, sendBackAction } from "@/lib/server/actions/exceptions";
 import type { ProductDetail } from "@/lib/server/queries/product";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { OverrideDialog } from "./override-dialog";
 import type { Viewer } from "./product-view";
 import { useNavRouter } from "@/components/shell/nav-progress";
+import { BatchFields, defaultBatchDue, type BatchValues } from "@/components/creative/batch-fields";
 
 type DialogKey = "batch" | "complete" | "kill" | "delete" | "sendBack" | "override" | null;
 
@@ -141,21 +141,13 @@ function useRun(onClose: () => void) {
   return { pending, errors, run };
 }
 
-function defaultDueDate(): string {
-  const d = new Date(Date.now() + 3 * 86_400_000 + 6 * 3_600_000);
-  return d.toISOString().slice(0, 10);
-}
 
 function NewBatchDialog({ open, onClose, product }: DialogProps) {
-  const [name, setName] = useState("");
-  const [types, setTypes] = useState<TaskType[]>([]);
-  const [dueDate, setDueDate] = useState(defaultDueDate);
-  const [reason, setReason] = useState("");
+  const empty = (): BatchValues => ({ name: "", types: [], dueDate: defaultBatchDue(), reason: "" });
+  const [v, setV] = useState<BatchValues>(empty);
   const [brief, setBrief] = useState(product.creativeBrief ?? "");
   const { pending, errors, run } = useRun(() => {
-    setTypes([]);
-    setReason("");
-    setName("");
+    setV(empty());
     onClose();
   });
   const next = product.batches.reduce((m, b) => Math.max(m, b.number), 0) + 1;
@@ -166,32 +158,7 @@ function NewBatchDialog({ open, onClose, product }: DialogProps) {
           <DialogTitle>New creative batch #{next}</DialogTitle>
           <DialogDescription>For creative fatigue or a new angle. The campaign keeps running and the product stays live.</DialogDescription>
         </DialogHeader>
-        <Field id="nb-name" label="Batch name *" hint="Shown on the boards, e.g. “Eid offer angles”" error={errors.name?.[0]}>
-          <Input {...fieldA11y("nb-name", errors.name?.[0], true)} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Winter UGC angles" autoFocus />
-        </Field>
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-meta text-slate-700">Formats needed *</legend>
-          <div className="grid gap-1.5 sm:grid-cols-2">
-            {CREATIVE_TYPES.map((t) => (
-              <label key={t} className="flex cursor-pointer items-center gap-2.5 rounded-control border border-slate-200 bg-white px-3 py-2 text-body hover:bg-slate-50">
-                <Checkbox
-                  checked={types.includes(t)}
-                  onCheckedChange={(v) => setTypes((cur) => (v === true ? [...cur, t] : cur.filter((x) => x !== t)))}
-                />
-                {TASK_TYPE_LABELS[t]}
-              </label>
-            ))}
-          </div>
-          {errors.types?.[0] ? <p className="text-meta text-rose-700">{errors.types[0]}</p> : null}
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="nb-due" label="Due date *" hint="End of day, Dhaka time" error={errors.dueDate?.[0]}>
-            <Input {...fieldA11y("nb-due", errors.dueDate?.[0], true)} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="num" />
-          </Field>
-          <Field id="nb-reason" label="Reason (optional)">
-            <Input id="nb-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. CTR dropping" />
-          </Field>
-        </div>
+        <BatchFields v={v} onChange={setV} errors={errors} autoFocus />
         <Field id="nb-brief" label="Update the creative brief">
           <Textarea id="nb-brief" value={brief} onChange={(e) => setBrief(e.target.value)} rows={5} className="font-mono text-[13px]" />
         </Field>
@@ -200,8 +167,8 @@ function NewBatchDialog({ open, onClose, product }: DialogProps) {
             Cancel
           </Button>
           <Button
-            disabled={pending || types.length === 0 || !dueDate || name.trim().length < 2}
-            onClick={() => run(() => requestBatchAction({ productId: product.id, name, types, dueDate, reason, brief }))}
+            disabled={pending || v.types.length === 0 || !v.dueDate || v.name.trim().length < 2}
+            onClick={() => run(() => requestBatchAction({ productId: product.id, ...v, brief }))}
           >
             <SparklesIcon /> Request batch
           </Button>

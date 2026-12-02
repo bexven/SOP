@@ -33,25 +33,47 @@ export function NewProductDialog({
   brands,
   canResearch = true,
   canRunning = false,
+  initialMode,
+  initialWithBatch = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   brands: Brand[];
   canResearch?: boolean;
   canRunning?: boolean;
+  /** Start on "Already running" (e.g. from Creative → Add New Creative). */
+  initialMode?: Mode;
+  /** Start with "New creatives" ticked. */
+  initialWithBatch?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
-        {open ? <NewProductForm brands={brands} canResearch={canResearch} canRunning={canRunning} onDone={() => onOpenChange(false)} /> : null}
+        {open ? (
+          <NewProductForm brands={brands} canResearch={canResearch} canRunning={canRunning} initialMode={initialMode} initialWithBatch={initialWithBatch} onDone={() => onOpenChange(false)} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewProductForm({ onDone, brands, canResearch, canRunning }: { onDone: () => void; brands: Brand[]; canResearch: boolean; canRunning: boolean }) {
+function NewProductForm({
+  onDone,
+  brands,
+  canResearch,
+  canRunning,
+  initialMode,
+  initialWithBatch,
+}: {
+  onDone: () => void;
+  brands: Brand[];
+  canResearch: boolean;
+  canRunning: boolean;
+  initialMode?: Mode;
+  initialWithBatch: boolean;
+}) {
   const router = useNavRouter();
-  const [mode, setMode] = useState<Mode>(canResearch ? "research" : "running");
+  const [mode, setMode] = useState<Mode>(initialMode === "running" && canRunning ? "running" : canResearch ? "research" : "running");
   const [brandId, setBrandId] = useState(brands.length === 1 ? brands[0]!.id : "");
   const [name, setName] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -59,7 +81,7 @@ function NewProductForm({ onDone, brands, canResearch, canRunning }: { onDone: (
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [oldImages, setOldImages] = useState<string[]>([]);
   const [oldVideos, setOldVideos] = useState<string[]>([]);
-  const [withBatch, setWithBatch] = useState(false);
+  const [withBatch, setWithBatch] = useState(initialWithBatch);
   const [priority, setPriority] = useState<Priority>("MEDIUM");
   const [links, setLinks] = useState<string[]>([]);
   const [batchName, setBatchName] = useState("New creatives");

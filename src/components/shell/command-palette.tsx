@@ -71,11 +71,11 @@ export function CommandPalette({ items, canCreate }: { items: NavItem[]; canCrea
       }
       if (key === "c" && canCreate) {
         e.preventDefault();
-        router.push("/research?add=1");
+        router.push("/products?add=1");
       }
     };
     const onOpen = () => openPalette();
-    const onNew = () => router.push("/research?add=1");
+    const onNew = () => router.push("/products?add=1");
     window.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
     window.addEventListener(NEW_PRODUCT_EVENT, onNew);
@@ -115,7 +115,7 @@ export function CommandPalette({ items, canCreate }: { items: NavItem[]; canCrea
                 <Command.Empty className="px-3 py-8 text-center text-body text-slate-500">No matches.</Command.Empty>
                 {canCreate ? (
                   <Command.Group heading="Actions">
-                    <PaletteItem value="add product research" onSelect={() => go("/research?add=1")}>
+                    <PaletteItem value="add product new" onSelect={() => go("/products?add=1")}>
                       <PlusIcon className="size-4 text-indigo-600" /> Add Product <Kbd>C</Kbd>
                     </PaletteItem>
                   </Command.Group>

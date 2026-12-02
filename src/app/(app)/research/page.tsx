@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import { canAddProduct, canAddRunningProduct } from "@/lib/domain/resources";
-import { Suspense } from "react";
+import { canAddProduct } from "@/lib/domain/resources";
 import { redirect } from "next/navigation";
 import { BadgeCheckIcon, FlaskConicalIcon, HourglassIcon, XCircleIcon } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { ViewTabs } from "@/components/common/list-view";
 import { PageHeader } from "@/components/common/page-header";
-import { AddProductButton } from "@/components/research/add-product-button";
 import { ApprovedList, NotApprovedList, PendingList } from "@/components/research/decided-list";
 import { ResearchList } from "@/components/research/research-list";
 import { can, canSeeEarlyStages } from "@/lib/domain/permissions";
 import { requireUser } from "@/lib/server/auth/current-user";
-import { getBrands } from "@/lib/server/queries/product";
 import { getResearchBoard } from "@/lib/server/queries/research";
 
 export const metadata: Metadata = { title: "Research" };
@@ -27,7 +24,7 @@ type TabKey = (typeof TABS)[number]["key"];
 export default async function ResearchPage({ searchParams }: PageProps<"/research">) {
   const user = await requireUser();
   if (!canSeeEarlyStages(user)) redirect("/dashboard");
-  const [board, brands, sp] = await Promise.all([getResearchBoard(user), getBrands(user), searchParams]);
+  const [board, sp] = await Promise.all([getResearchBoard(user), searchParams]);
   const canAdd = canAddProduct(user);
   const canApprove = can(user, "product.approve");
   const counts: Record<TabKey, number> = {
@@ -49,13 +46,6 @@ export default async function ResearchPage({ searchParams }: PageProps<"/researc
           canApprove
             ? "New products waiting for your decision, and everything already approved or dropped. Approved products move to Creative."
             : "Add products you've found and submit them for approval. Approved products move to Creative."
-        }
-        actions={
-          canAdd ? (
-            <Suspense>
-              <AddProductButton brands={brands.filter((b) => b.active)} canResearch={can(user, "product.create")} canRunning={canAddRunningProduct(user)} />
-            </Suspense>
-          ) : null
         }
       />
 
@@ -118,7 +108,7 @@ export default async function ResearchPage({ searchParams }: PageProps<"/researc
             <EmptyState
               icon={FlaskConicalIcon}
               title="No products in research"
-              description={canAdd ? "Click “Add Product” to start a new one. You can save a draft and finish it later." : "Products appear here while the researcher is filling them in."}
+              description={canAdd ? "Add new products from the Products page (or press C). You can save a draft and finish it later." : "Products appear here while the researcher is filling them in."}
             />
           ) : null}
         </div>

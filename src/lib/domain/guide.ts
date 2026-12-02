@@ -39,7 +39,7 @@ export const GUIDE: Record<Role, { title: string; steps: GuideStep[] }> = {
   RESEARCHER: {
     title: "Researching products",
     steps: [
-      { text: "Add a product from the Research page (or press C).", href: "/research", link: "Open Research" },
+      { text: "Add a product from the Products page (or press C), then fill in the research.", href: "/products?add=1", link: "Add Product" },
       { text: "Fill in the supplier link, prices, weight and Air / Sea, then submit. The SOP checklist is a guide — it doesn't block you." },
       { text: "Anything sent back to you shows up here on Home." },
       SEARCH,
