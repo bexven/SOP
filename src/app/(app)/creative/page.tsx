@@ -66,7 +66,7 @@ export default async function CreativePage({ searchParams }: PageProps<"/creativ
         description="Image and video work across products. Open a task to add links, tick ready or review it."
         actions={
           canExisting || canNew ? (
-            <AddCreativeButton products={requestable} brands={brands} canExisting={canExisting} canNew={canNew} canResearch={can(user, "product.create")} />
+            <AddCreativeButton products={requestable} brands={brands} canExisting={canExisting} canNew={canNew} />
           ) : null
         }
       />

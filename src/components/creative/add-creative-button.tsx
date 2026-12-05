@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { PackageIcon, PackagePlusIcon, PlusIcon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/common/field";
-import { NewProductDialog } from "@/components/product/new-product-dialog";
+import { NewProductForm } from "@/components/product/new-product-dialog";
 import { useNavRouter } from "@/components/shell/nav-progress";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,25 +18,22 @@ type Pick = { id: string; name: string; ref: string };
 
 /**
  * Creative → "Add New Creative": ask for a new creative batch on an existing live product (same rules as the product
- * page's "New batch"), or add a product that is already running with new creatives straight away.
+ * page's "New batch"), or add a product that is already running with its new creatives right here (the Add Product form, embedded).
  */
 export function AddCreativeButton({
   products,
   brands,
   canExisting,
   canNew,
-  canResearch,
 }: {
   /** Live products this person may request creatives for. */
   products: Pick[];
   brands: BrandDTO[];
   canExisting: boolean;
   canNew: boolean;
-  canResearch: boolean;
 }) {
   const router = useNavRouter();
   const [open, setOpen] = useState(false);
-  const [newProduct, setNewProduct] = useState(false);
   const [mode, setMode] = useState<"existing" | "new">(canExisting ? "existing" : "new");
   const [productId, setProductId] = useState("");
   const empty = (): BatchValues => ({ name: "", types: [], dueDate: defaultBatchDue(), reason: "" });
@@ -126,34 +123,21 @@ export function AddCreativeButton({
               <BatchFields v={v} onChange={setV} errors={errors} idPrefix="ac" />
             </>
           ) : (
-            <p className="rounded-control bg-slate-50 px-3 py-2.5 text-body text-slate-700">
-              Add the product as <span className="font-medium">already running</span> (name, brand, link and old creatives), then choose the new creatives you need in the same window.
-            </p>
+            <NewProductForm embedded brands={brands} canResearch={false} canRunning initialWithBatch onDone={close} />
           )}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={close}>
-              Cancel
-            </Button>
-            {mode === "existing" ? (
+          {mode === "existing" ? (
+            <DialogFooter>
+              <Button variant="outline" onClick={close}>
+                Cancel
+              </Button>
               <Button disabled={pending || !productId || v.types.length === 0 || !v.dueDate || v.name.trim().length < 2} onClick={submit}>
                 <SparklesIcon /> Request creatives
               </Button>
-            ) : (
-              <Button
-                onClick={() => {
-                  close();
-                  setNewProduct(true);
-                }}
-              >
-                <PackagePlusIcon /> Continue
-              </Button>
-            )}
-          </DialogFooter>
+            </DialogFooter>
+          ) : null}
         </DialogContent>
       </Dialog>
-
-      <NewProductDialog open={newProduct} onOpenChange={setNewProduct} brands={brands} canResearch={canResearch} canRunning initialMode="running" initialWithBatch />
     </>
   );
 }

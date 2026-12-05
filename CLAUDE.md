@@ -319,8 +319,8 @@ src/generated/     Prisma client (generated, git-ignored)
   **not** on Research. The C shortcut, search and links open `/products?add=1`.
 - **Creative → "Add New Creative"** (`creative/add-creative-button.tsx`): **Existing product** = pick a live product the person
   may edit (`batch.request` + `canEditProduct`) and request a new batch (same `requestBatchAction` as the product page's
-  "New batch"; shared fields in `creative/batch-fields.tsx`); **New product** = opens Add Product on "Already running" with new
-  creatives ticked (`NewProductDialog initialMode / initialWithBatch`). Shown to people with `batch.request` or `product.addRunning`.
+  "New batch"; shared fields in `creative/batch-fields.tsx`); **New product** = add an already-running product with its new
+  creatives — the Add Product form is shown right in the window (`NewProductForm embedded`: no mode choice, creatives always requested). Shown to people with `batch.request` or `product.addRunning`.
 
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document

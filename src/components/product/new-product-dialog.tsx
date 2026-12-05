@@ -57,13 +57,18 @@ export function NewProductDialog({
   );
 }
 
-function NewProductForm({
+/**
+ * The Add Product form. `embedded` (Creative → Add New Creative → New product): no title or mode choice, always an
+ * already-running product, and new creatives are always requested (the formats show straight away).
+ */
+export function NewProductForm({
   onDone,
   brands,
   canResearch,
   canRunning,
   initialMode,
   initialWithBatch,
+  embedded = false,
 }: {
   onDone: () => void;
   brands: Brand[];
@@ -71,9 +76,10 @@ function NewProductForm({
   canRunning: boolean;
   initialMode?: Mode;
   initialWithBatch: boolean;
+  embedded?: boolean;
 }) {
   const router = useNavRouter();
-  const [mode, setMode] = useState<Mode>(initialMode === "running" && canRunning ? "running" : canResearch ? "research" : "running");
+  const [mode, setMode] = useState<Mode>(embedded || (initialMode === "running" && canRunning) ? "running" : canResearch ? "research" : "running");
   const [brandId, setBrandId] = useState(brands.length === 1 ? brands[0]!.id : "");
   const [name, setName] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -81,7 +87,7 @@ function NewProductForm({
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [oldImages, setOldImages] = useState<string[]>([]);
   const [oldVideos, setOldVideos] = useState<string[]>([]);
-  const [withBatch, setWithBatch] = useState(initialWithBatch);
+  const [withBatch, setWithBatch] = useState(embedded || initialWithBatch);
   const [priority, setPriority] = useState<Priority>("MEDIUM");
   const [links, setLinks] = useState<string[]>([]);
   const [batchName, setBatchName] = useState("New creatives");
@@ -124,16 +130,18 @@ function NewProductForm({
 
   return (
     <form onSubmit={submit} className="grid gap-5" noValidate>
-      <DialogHeader>
-        <DialogTitle>Add Product</DialogTitle>
-        <DialogDescription>
-          {mode === "research"
-            ? "A new product: name it now, then fill in prices and the checklist on the next screen and submit for review."
-            : "An older product that's already selling: no research or approval. It's listed as Live with its old creatives; you can also ask for new ones."}
-        </DialogDescription>
-      </DialogHeader>
+      {embedded ? null : (
+        <DialogHeader>
+          <DialogTitle>Add Product</DialogTitle>
+          <DialogDescription>
+            {mode === "research"
+              ? "A new product: name it now, then fill in prices and the checklist on the next screen and submit for review."
+              : "An older product that's already selling: no research or approval. It's listed as Live with its old creatives; you can also ask for new ones."}
+          </DialogDescription>
+        </DialogHeader>
+      )}
 
-      {canResearch && canRunning ? (
+      {canResearch && canRunning && !embedded ? (
         <div role="radiogroup" aria-label="What are you adding?" className="grid grid-cols-2 gap-2">
           {(
             [
@@ -195,10 +203,14 @@ function NewProductForm({
 
       {mode === "running" ? (
         <section className="grid gap-3 rounded-panel bg-slate-50 p-3 ring-1 ring-slate-200 ring-inset" aria-label="New creatives">
-          <label className="flex cursor-pointer items-center gap-2.5 text-body font-semibold text-slate-900">
-            <Checkbox checked={withBatch} onCheckedChange={(v) => setWithBatch(v === true)} />
-            Also request new images / videos
-          </label>
+          {embedded ? (
+            <p className="text-body font-semibold text-slate-900">New creatives needed</p>
+          ) : (
+            <label className="flex cursor-pointer items-center gap-2.5 text-body font-semibold text-slate-900">
+              <Checkbox checked={withBatch} onCheckedChange={(v) => setWithBatch(v === true)} />
+              Also request new images / videos
+            </label>
+          )}
           {withBatch ? (
           <>
           <fieldset className="grid gap-1.5">
@@ -246,7 +258,7 @@ function NewProductForm({
           Cancel
         </Button>
         <Button type="submit" disabled={pending || !brandId || name.trim().length < 2 || (mode === "running" && withBatch && (types.length === 0 || !dueDate))}>
-          {mode === "research" ? "Add & start research" : withBatch ? "Add & send creatives" : "Add product"}
+          {mode === "research" ? "Add & start research" : embedded ? "Add product & request creatives" : withBatch ? "Add & send creatives" : "Add product"}
         </Button>
       </DialogFooter>
     </form>
