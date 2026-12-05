@@ -27,6 +27,8 @@ export const markReadySchema = z.object({
   ready: z.boolean(),
   links: z.array(urlSchema).max(20, "Up to 20 links").default([]),
   note: z.string().trim().max(2000).optional().transform((v) => v || null),
+  /** Video tasks of brands with a video count: how many videos are in the folder. */
+  videoCount: z.number().int("Whole number").min(1).max(100).optional(),
 });
 
 /** "Is the product added on the website?" */

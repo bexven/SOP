@@ -34,7 +34,7 @@ import { Discussion } from "@/components/product/discussion";
 import { LinkCard } from "@/components/common/link-card";
 import type { Viewer } from "@/components/product/product-view";
 import { brandThemeStyle } from "@/lib/brand-color";
-import { FOLLOW_UP_KINDS, FOLLOW_UP_LABELS, laneOf, SUBMIT_PROMPT, TASK_TYPE_LABELS } from "@/lib/domain/labels";
+import { FOLLOW_UP_KINDS, FOLLOW_UP_LABELS, laneOf, SUBMIT_PROMPT, TASK_TYPE_LABELS, videosRequired } from "@/lib/domain/labels";
 import { can } from "@/lib/domain/permissions";
 import { canWorkOnTask } from "@/lib/domain/workflow";
 import { formatDateTime } from "@/lib/format";
@@ -203,6 +203,11 @@ function TaskBody({
                   · {latest.submittedBy?.name ?? "—"} · <span className="num">{formatDateTime(new Date(latest.createdAt))}</span>
                 </span>
               </h3>
+              {latest.videoCount ? (
+                <p className="text-body text-slate-800">
+                  <span className="num font-semibold">{latest.videoCount}</span> video{latest.videoCount === 1 ? "" : "s"} in the folder
+                </p>
+              ) : null}
               <ul className="grid gap-2">
                 {latest.links.map((l, i) => (
                   <li key={l + i} className="min-w-0">
@@ -226,8 +231,10 @@ function TaskBody({
               startOpen={Boolean(startReady)}
               blocked={missingChecklist ? `Tick ${missingChecklist} checklist item${missingChecklist === 1 ? "" : "s"} first` : null}
               initial={latest?.links ?? []}
+              minVideos={videosRequired(task.type, product.brand?.minVideos)}
+              initialCount={latest?.videoCount ?? null}
               pending={pending}
-              onSend={(links) => act(() => markReadyAction({ taskId: task.id, ready: true, links }))}
+              onSend={(links, videoCount) => act(() => markReadyAction({ taskId: task.id, ready: true, links, videoCount }))}
             />
           ) : null}
           {!mine && (task.status === "TODO" || task.status === "REVISION") ? (
@@ -286,6 +293,8 @@ function ReadyForm({
   startOpen,
   blocked,
   initial,
+  minVideos,
+  initialCount,
   pending,
   onSend,
 }: {
@@ -293,13 +302,17 @@ function ReadyForm({
   startOpen: boolean;
   blocked: string | null;
   initial: string[];
+  /** Brands with a video count (e.g. Mr.WOW): the folder must hold at least this many videos. */
+  minVideos: number | null;
+  initialCount: number | null;
   pending: boolean;
-  onSend: (links: string[]) => void;
+  onSend: (links: string[], videoCount?: number) => void;
 }) {
   const reduce = useReducedMotion();
   const prompt = SUBMIT_PROMPT[task.type];
   const [open, setOpen] = useState(startOpen);
   const [links, setLinks] = useState<string[]>(initial.length ? initial : [""]);
+  const [count, setCount] = useState(initialCount ? String(initialCount) : "");
   const first = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     if (open) first.current?.focus();
@@ -308,6 +321,8 @@ function ReadyForm({
   const clean = links.map((l) => l.trim()).filter(Boolean);
   const invalid = clean.some((l) => !/^https?:\/\/\S+\.\S+/.test(l));
   const id = `ready-${task.id}`;
+  const countNum = /^\d+$/.test(count.trim()) ? Number(count.trim()) : null;
+  const countError = minVideos === null ? null : countNum === null ? "Say how many videos are in the folder" : countNum < minVideos ? `At least ${minVideos} videos needed for this brand` : null;
 
   return (
     <section className="grid gap-3 rounded-control border border-slate-200 bg-white p-3.5" aria-label="Send for review">
@@ -326,7 +341,7 @@ function ReadyForm({
             className="grid gap-2 overflow-hidden"
             onSubmit={(e) => {
               e.preventDefault();
-              if (clean.length && !invalid && !blocked) onSend(clean);
+              if (clean.length && !invalid && !blocked && !countError) onSend(clean, minVideos === null ? undefined : countNum!);
             }}
           >
             <p className="text-meta text-slate-700">{prompt.field}</p>
@@ -353,8 +368,30 @@ function ReadyForm({
               </Button>
             ) : null}
             {invalid ? <p className="text-meta text-rose-700">Each link must be a full https:// address.</p> : null}
+            {minVideos !== null ? (
+              <div className="grid gap-1">
+                <label htmlFor={`${id}-count`} className="text-meta text-slate-700">
+                  How many videos are in the folder? * <span className="font-normal text-slate-500">· at least {minVideos} for this brand</span>
+                </label>
+                <Input
+                  id={`${id}-count`}
+                  value={count}
+                  onChange={(e) => setCount(e.target.value.replace(/[^0-9]/g, ""))}
+                  inputMode="numeric"
+                  placeholder={String(minVideos)}
+                  className="w-28"
+                  aria-invalid={count !== "" && Boolean(countError)}
+                  aria-describedby={count !== "" && countError ? `${id}-count-error` : undefined}
+                />
+                {count !== "" && countError ? (
+                  <p id={`${id}-count-error`} className="text-meta text-rose-700">
+                    {countError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {blocked ? <p className="text-meta text-amber-800">{blocked}</p> : null}
-            <Button type="submit" className="w-fit" disabled={pending || !clean.length || invalid || Boolean(blocked)}>
+            <Button type="submit" className="w-fit" disabled={pending || !clean.length || invalid || Boolean(blocked) || Boolean(countError)}>
               {pending ? <Loader2Icon className="animate-spin" /> : <SendIcon />} Send for review
             </Button>
           </motion.form>

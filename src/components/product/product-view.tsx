@@ -10,13 +10,14 @@ import { CreativePhase } from "@/components/creative/creative-phase";
 import { brandThemeStyle } from "@/lib/brand-color";
 import { laneOf } from "@/lib/domain/labels";
 import { can, isEarly } from "@/lib/domain/permissions";
-import { canWorkOnTask, isTerminalStage } from "@/lib/domain/workflow";
+import { isTerminalStage } from "@/lib/domain/workflow";
+import { canWorkOnResearch } from "@/lib/domain/product-access";
 import type { ProductDetail, TaskDTO } from "@/lib/server/queries/product";
 import { BriefCard } from "./brief-card";
 import { MarginCard } from "./margin-card";
 import { MetaAdsTab } from "./meta-ads-tab";
 import { OrdersTab } from "./orders-tab";
-import { ProductActions } from "./product-actions";
+import { EDIT_PRODUCT_EVENT, ProductActions } from "./product-actions";
 import { HistoryButton } from "./history-button";
 import { ProductHeader } from "./product-header";
 import { ResearchForm } from "./research-form";
@@ -131,8 +132,19 @@ export function ProductView({
     window.history.replaceState(null, "", url.toString());
   }
 
+  // ⋯ → Edit product: open Research & review with the research form in edit mode.
+  const [editRequest, setEditRequest] = useState(0);
+  useEffect(() => {
+    const onEdit = () => {
+      choose("review");
+      setEditRequest((n) => n + 1);
+    };
+    window.addEventListener(EDIT_PRODUCT_EVENT, onEdit);
+    return () => window.removeEventListener(EDIT_PRODUCT_EVENT, onEdit);
+  });
+
   const content: Record<Phase, () => React.ReactNode> = {
-    review: () => <ReviewPhase product={product} viewer={viewer} />,
+    review: () => <ReviewPhase product={product} viewer={viewer} editRequest={editRequest} />,
     images: () => <CreativePhase product={product} viewer={viewer} lane="images" focusTaskId={focusTaskId} openReady={openReady} />,
     videos: () => <CreativePhase product={product} viewer={viewer} lane="videos" focusTaskId={focusTaskId} openReady={openReady} />,
     ads: () => <MetaAdsTab product={product} viewer={viewer} onOpenPhase={(p) => choose(p)} />,
@@ -166,7 +178,7 @@ export function ProductView({
         }
       />
       {simple ? (
-        <ReviewPhase product={product} viewer={viewer} />
+        <ReviewPhase product={product} viewer={viewer} editRequest={editRequest} />
       ) : (
         <Tabs value={phase} onValueChange={choose} id="product-phases" className="scroll-mt-24">
           <TabsList aria-label="Product phases" className="no-scrollbar relative flex h-auto w-full max-w-full justify-start gap-5 overflow-x-auto rounded-none border-b border-[var(--line)] bg-transparent p-0">
@@ -220,13 +232,21 @@ function PhaseCount({ product, phase }: { product: ProductDetail; phase: Phase }
   return open ? <span className="num text-meta font-normal text-slate-500">{open}</span> : null;
 }
 
-function ReviewPhase({ product, viewer }: { product: ProductDetail; viewer: Viewer }) {
+function ReviewPhase({ product, viewer, editRequest = 0 }: { product: ProductDetail; viewer: Viewer; editRequest?: number }) {
   const research = product.tasks.find((t) => t.type === "RESEARCH");
   const inResearch = product.stage === "RESEARCH";
-  const canEditResearch = inResearch && !!research && canWorkOnTask(viewer, { assigneeId: research.assignee?.id ?? null });
+  const canEditResearch = inResearch && !!research && canWorkOnResearch(viewer, { assigneeId: research.assignee?.id ?? null });
   // After research: Admins, or people with "Edit product details" who are assigned to the product.
   const canFix = viewer.role === "ADMIN" || (product.editable && can(viewer, "product.override"));
-  const [adminEditing, setAdminEditing] = useState(false);
+  const [adminEditing, setAdminEditing] = useState(editRequest > 0 && canFix && !inResearch);
+  const [seenRequest, setSeenRequest] = useState(editRequest);
+  if (editRequest !== seenRequest) {
+    setSeenRequest(editRequest);
+    if (canFix && !inResearch) setAdminEditing(true);
+  }
+  useEffect(() => {
+    if (editRequest) document.getElementById("product-research")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [editRequest]);
   const showForm = (inResearch && research) || adminEditing;
   // The creative brief stays hidden until the product is approved for testing.
   const approved = !isEarly(product.stage, product.stageBeforeKill);
@@ -247,7 +267,7 @@ function ReviewPhase({ product, viewer }: { product: ProductDetail; viewer: View
           canEdit={product.editable && can(viewer, "brief.edit") && !isTerminalStage(product.stage)}
         />
       ) : null}
-      <section aria-label="Research" className="grid gap-3">
+      <section id="product-research" aria-label="Research" className="grid scroll-mt-4 gap-3">
         {approved ? (
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-section text-slate-900">Research</h2>

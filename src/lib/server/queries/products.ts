@@ -80,7 +80,7 @@ export async function listProducts(viewer: Subject & BrandViewer & { id?: string
       overdue: open.some((t) => (t.status === "TODO" || t.status === "REVISION") && t.dueAt !== null && t.dueAt.getTime() < now),
       openTaskCount: open.length,
       /** The viewer's own product: they are its media buyer or have (had) a task on it. */
-      mine: Boolean(viewer.id) && (p.mediaBuyerId === viewer.id || p.tasks.some((t) => t.assignee?.id === viewer.id)),
+      mine: Boolean(viewer.id) && (p.mediaBuyerId === viewer.id || p.createdById === viewer.id || p.tasks.some((t) => t.assignee?.id === viewer.id)),
     };
   });
 }

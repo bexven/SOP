@@ -5,6 +5,7 @@ import {
   CheckCheckIcon,
   CornerUpLeftIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   PencilLineIcon,
   BanIcon,
   SparklesIcon,
@@ -46,6 +47,9 @@ import { BatchFields, defaultBatchDue, type BatchValues } from "@/components/cre
 
 type DialogKey = "batch" | "complete" | "kill" | "delete" | "sendBack" | "override" | null;
 
+/** Opens the product's details for editing (Research & review tab, research form). */
+export const EDIT_PRODUCT_EVENT = "sop:edit-product";
+
 export function ProductActions({ product, viewer }: { product: ProductDetail; viewer: Viewer }) {
   const [dialog, setDialog] = useState<DialogKey>(null);
   const live = product.stage === "LIVE";
@@ -56,15 +60,19 @@ export function ProductActions({ product, viewer }: { product: ProductDetail; vi
   const canBatch = edit && can(viewer, "batch.request");
   const canKill = edit && can(viewer, "product.kill") && !terminal;
   const targets = edit && can(viewer, "product.sendBack") ? sendBackTargets(product.stage, viewer.role) : [];
-  const canOverride = edit && can(viewer, "product.override");
+  // One way to edit the details: the research form on Research & review (Edit product). Admins also keep the
+  // full override window (courier %, media buyer).
+  const canEditDetails = product.stage !== "RESEARCH" && (viewer.role === "ADMIN" || (edit && can(viewer, "product.override")));
+  const canOverride = viewer.role === "ADMIN";
   const canDelete = viewer.role === "ADMIN" && product.stage === "KILLED";
 
   const menuItems = [
     live && canBatch ? { key: "batch" as const, label: "Request new creative batch", icon: SparklesIcon } : null,
     live && canCampaign ? { key: "complete" as const, label: "Mark completed", icon: CheckCheckIcon } : null,
     targets.length ? { key: "sendBack" as const, label: "Send back…", icon: CornerUpLeftIcon } : null,
-    canOverride ? { key: "override" as const, label: "Edit product…", icon: PencilLineIcon } : null,
-  ].filter(Boolean) as { key: DialogKey; label: string; icon: React.ComponentType }[];
+    canEditDetails ? { key: "edit" as const, label: "Edit product", icon: PencilIcon } : null,
+    canOverride ? { key: "override" as const, label: "Admin override…", icon: PencilLineIcon } : null,
+  ].filter(Boolean) as { key: DialogKey | "edit"; label: string; icon: React.ComponentType }[];
 
   if (menuItems.length === 0 && !canKill && !canDelete) return null;
 
@@ -84,7 +92,7 @@ export function ProductActions({ product, viewer }: { product: ProductDetail; vi
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuLabel>Product actions</DropdownMenuLabel>
           {menuItems.map((m) => (
-            <DropdownMenuItem key={m.key} onSelect={() => setDialog(m.key)}>
+            <DropdownMenuItem key={m.key} onSelect={() => (m.key === "edit" ? window.dispatchEvent(new Event(EDIT_PRODUCT_EVENT)) : setDialog(m.key))}>
               <m.icon /> {m.label}
             </DropdownMenuItem>
           ))}

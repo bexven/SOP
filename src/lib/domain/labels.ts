@@ -250,3 +250,17 @@ export function submissionError(type: TaskType, counts: { links: number }): stri
   if (prompt && !prompt.many && counts.links > 1) return `Add one ${prompt.field.toLowerCase()}.`;
   return null;
 }
+
+/** Video tasks of a brand with a video count (e.g. Mr.WOW): how many videos the folder must hold, else null. */
+export function videosRequired(type: TaskType, brandMinVideos: number | null | undefined): number | null {
+  return laneOf(type) === "videos" && brandMinVideos && brandMinVideos > 0 ? brandMinVideos : null;
+}
+
+/** The editor's "how many videos are in the folder?" answer (pure). */
+export function videoCountError(type: TaskType, brandMinVideos: number | null | undefined, count: number | null | undefined): string | null {
+  const min = videosRequired(type, brandMinVideos);
+  if (min === null) return null;
+  if (count === null || count === undefined) return "Say how many videos are in the folder.";
+  if (count < min) return `This brand needs at least ${min} videos in the folder (you said ${count}).`;
+  return null;
+}

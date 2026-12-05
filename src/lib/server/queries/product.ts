@@ -53,7 +53,7 @@ export async function getProductDetail(id: string, viewer: BrandViewer & { role?
       include: {
         createdBy: person,
         mediaBuyer: person,
-        brand: { select: { id: true, name: true, color: true, restricted: true } },
+        brand: { select: { id: true, name: true, color: true, restricted: true, minVideos: true } },
         adCampaigns: { orderBy: { number: "asc" } },
         batches: { orderBy: { number: "asc" } },
         transitions: { orderBy: { at: "asc" } },
@@ -115,7 +115,7 @@ export async function getProductDetail(id: string, viewer: BrandViewer & { role?
     number: p.number,
     ref: productRef(p.number),
     /** This viewer may change the product (Admin, its media buyer, or someone with a task on it). Others view only. */
-    editable: canEditProduct({ id: viewer.id ?? "", role: viewer.role ?? "", permissions: viewer.permissions }, { mediaBuyerId: p.mediaBuyerId, assigneeIds: p.tasks.map((t) => t.assigneeId) }),
+    editable: canEditProduct({ id: viewer.id ?? "", role: viewer.role ?? "", permissions: viewer.permissions }, { mediaBuyerId: p.mediaBuyerId, createdById: p.createdById, assigneeIds: p.tasks.map((t) => t.assigneeId) }),
     name: p.name,
     stage: p.stage,
     stageBeforeKill: p.stageBeforeKill,
@@ -219,6 +219,7 @@ export async function getProductDetail(id: string, viewer: BrandViewer & { role?
         decidedBy: s.decidedBy,
         decidedAt: iso(s.decidedAt),
         links: s.items.map((it) => it.url).filter((u): u is string => Boolean(u)),
+        videoCount: s.videoCount,
       })),
     })),
     comments: comments.map((c) => ({
@@ -287,7 +288,7 @@ export type StageKey = ProductStage;
 
 /** Brands, optionally only those a viewer may use (restricted brands need access). */
 export async function getBrands(viewer?: BrandViewer) {
-  const brands = await db.brand.findMany({ orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true, color: true, active: true, restricted: true } });
+  const brands = await db.brand.findMany({ orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true, color: true, active: true, restricted: true, minVideos: true } });
   return viewer ? brands.filter((b) => canSeeBrand(viewer, b)) : brands;
 }
 export type BrandDTO = Awaited<ReturnType<typeof getBrands>>[number];

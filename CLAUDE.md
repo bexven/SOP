@@ -331,6 +331,18 @@ src/generated/     Prisma client (generated, git-ignored)
   edit the product (`canEditProductDetails()` = permission + assigned / Edit every product) see **Edit product** on Research &
   review (the research form, changes logged old → new) and **Edit product…** in the ⋯ menu (all fields).
 
+## Round 16 (research for everyone who adds products, one edit flow, video count)
+- **Research while in Research**: the assignee, an Admin **or anyone with Add products** (`product.create`) can fill in, tick
+  and submit it (`canWorkOnResearch()` in `domain/product-access.ts`), even when a researcher holds the task.
+- **The person who added a product counts as assigned** (`ProductAssignment.createdById`), so they can keep editing it.
+- **One edit flow**: ⋯ → **Edit product** (after research; Admins or Edit product details + assigned) opens Research & review
+  with the research form in edit mode (`EDIT_PRODUCT_EVENT`). The old field-by-field window is **Admin override…** and is
+  Admin-only (server too: it also changes courier % and media buyer). Hidden during Research (the form is already there).
+- **Video count per brand**: `Brand.minVideos` (Settings → Brands → "Videos"; Mr.WOW = 3 by migration
+  `20261205120000_brand_video_count`). Video tasks of that brand ask "How many videos are in the folder?" (≥ minimum) when
+  sent for review (`videosRequired()` / `videoCountError()` in `domain/labels.ts`); stored on `TaskSubmission.videoCount` and
+  shown to the reviewer ("4 videos in the folder").
+
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document
   listener) or a push/replace from `useNavRouter()` (use it instead of `useRouter()` when navigating in code); finishes once
@@ -375,7 +387,8 @@ src/generated/     Prisma client (generated, git-ignored)
   productId/taskId/brandId), `notify()` (no notifications to people without access) and auto-assignment
   (`autoAssign(..., { brandId })` only picks people with access; otherwise unassigned).
   Only the Master Admin can mark a brand restricted (Settings → Brands).
-- Research task: creator keeps it when they're a researcher **or when no researcher exists**.
+- Research task: creator keeps it when they're a researcher / image designer **or when no researcher exists**; anyone with
+  Add products can still finish it (Round 16).
 
 ## Mobile patterns
 - Horizontal swipe rows use `no-scrollbar` (no visible scrollbar). Phase tabs never wrap and keep the open

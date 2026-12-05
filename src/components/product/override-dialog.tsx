@@ -84,7 +84,7 @@ function OverrideForm({ product, onClose }: { product: ProductDetail; onClose: (
       }}
     >
       <DialogHeader>
-        <DialogTitle>Edit product</DialogTitle>
+        <DialogTitle>Admin override</DialogTitle>
         <DialogDescription>Edit any field. Every change is recorded on the timeline with its old and new value. Stage changes still go through Send back / Drop.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2">

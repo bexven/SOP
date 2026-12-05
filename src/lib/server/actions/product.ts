@@ -33,7 +33,7 @@ import { logEvents, notify } from "../services/events";
 import { createRunningProduct } from "../services/running-product";
 import { adminShippingData, currentRates, researchData, settingsRateFor, shippingData } from "../services/product-helpers";
 import { loadSnapshot } from "../services/snapshot";
-import { canEditProductDetails, keepsOwnResearch } from "@/lib/domain/product-access";
+import { canEditProductDetails, canWorkOnResearch, keepsOwnResearch } from "@/lib/domain/product-access";
 
 function revalidateProduct() {
   revalidatePath("/", "layout");
@@ -125,12 +125,12 @@ export const updateResearchAction = defineAction({
       const inResearch = product.stage === "RESEARCH";
       if (!inResearch) {
         const tasks = await tx.task.findMany({ where: { productId }, select: { assigneeId: true } });
-        if (!canEditProductDetails(user, { mediaBuyerId: product.mediaBuyerId, assigneeIds: tasks.map((t) => t.assigneeId) })) {
+        if (!canEditProductDetails(user, { mediaBuyerId: product.mediaBuyerId, createdById: product.createdById, assigneeIds: tasks.map((t) => t.assigneeId) })) {
           throw new ActionError("Research is locked after submission. Ask an Admin to change it.");
         }
       }
       const task = researchTask(snap);
-      if (inResearch && (!task || !canWorkOnTask(user, task))) throw new ActionError("Only the assigned researcher or an Admin can edit this.");
+      if (inResearch && (!task || !canWorkOnResearch(user, task))) throw new ActionError("Only the assigned researcher, people who can add products, or an Admin can edit this.");
       if (input.brandId) {
         const brand = await tx.brand.findUnique({ where: { id: input.brandId } });
         if (!brand) throw new ActionError("Choose one of the brands.");
@@ -193,7 +193,7 @@ export const submitResearchAction = defineAction({
     const result = await db.$transaction(async (tx) => {
       const { product, snap } = await loadSnapshot(tx, productId);
       const task = researchTask(snap);
-      if (!task || !canWorkOnTask(user, task)) throw new ActionError("Only the assigned researcher or an Admin can submit.");
+      if (!task || !canWorkOnResearch(user, task)) throw new ActionError("Only the assigned researcher, people who can add products, or an Admin can submit.");
 
       const blockers = researchBlockers(
         {
@@ -229,7 +229,8 @@ export const toggleChecklistItemAction = defineAction({
       include: { task: { select: { id: true, type: true, status: true, assigneeId: true } } },
     });
     if (!item) throw new ActionError("That checklist item no longer exists.");
-    if (!canWorkOnTask(user, item.task)) throw new ActionError("Only the assignee or an Admin can tick this.");
+    const allowed = item.task.type === "RESEARCH" ? canWorkOnResearch(user, item.task) : canWorkOnTask(user, item.task);
+    if (!allowed) throw new ActionError("Only the assignee or an Admin can tick this.");
     if (!(item.task.status === "TODO" || item.task.status === "REVISION")) {
       throw new ActionError(
         item.task.status === "LOCKED"

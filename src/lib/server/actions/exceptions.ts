@@ -121,6 +121,8 @@ export const overrideProductAction = defineAction({
   capability: "product.override",
   schema: overrideSchema,
   run: async ({ productId, courierChargePct, mediaBuyerId, ...rest }, { user }) => {
+    // Everyone else edits through the research form (Edit product); this window also changes courier % and media buyer.
+    if (user.role !== "ADMIN") throw new ActionError("Only Admins can use the override. Use Edit product instead.");
     const changes = await db.$transaction(async (tx) => {
       const product = await tx.product.findUnique({ where: { id: productId } });
       if (!product) throw new ActionError("This product no longer exists.");

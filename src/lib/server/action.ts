@@ -109,7 +109,7 @@ async function productEditAllowed(user: CurrentUser, input: unknown): Promise<bo
   let id = typeof productId === "string" ? productId : null;
   if (!id && typeof taskId === "string") id = (await db.task.findUnique({ where: { id: taskId }, select: { productId: true } }))?.productId ?? null;
   if (!id) return false;
-  const product = await db.product.findUnique({ where: { id }, select: { mediaBuyerId: true, tasks: { select: { assigneeId: true } } } });
+  const product = await db.product.findUnique({ where: { id }, select: { mediaBuyerId: true, createdById: true, tasks: { select: { assigneeId: true } } } });
   if (!product) return true; // the action itself reports "no longer exists"
-  return canEditProduct(user, { mediaBuyerId: product.mediaBuyerId, assigneeIds: product.tasks.map((t) => t.assigneeId) });
+  return canEditProduct(user, { mediaBuyerId: product.mediaBuyerId, createdById: product.createdById, assigneeIds: product.tasks.map((t) => t.assigneeId) });
 }

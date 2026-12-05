@@ -51,11 +51,11 @@ export default async function CreativePage({ searchParams }: PageProps<"/creativ
     ? await db.product.findMany({
         where: { AND: [productScope(user)], stage: "LIVE" },
         orderBy: { name: "asc" },
-        select: { id: true, number: true, name: true, mediaBuyerId: true, tasks: { select: { assigneeId: true } } },
+        select: { id: true, number: true, name: true, mediaBuyerId: true, createdById: true, tasks: { select: { assigneeId: true } } },
       })
     : [];
   const requestable = live
-    .filter((p) => canEditProduct(user, { mediaBuyerId: p.mediaBuyerId, assigneeIds: p.tasks.map((t) => t.assigneeId) }))
+    .filter((p) => canEditProduct(user, { mediaBuyerId: p.mediaBuyerId, createdById: p.createdById, assigneeIds: p.tasks.map((t) => t.assigneeId) }))
     .map((p) => ({ id: p.id, name: p.name, ref: productRef(p.number) }));
   const brands = canNew ? (await getBrands(user)).filter((b) => b.active) : [];
 

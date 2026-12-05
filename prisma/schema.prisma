@@ -402,6 +402,8 @@ model TaskSubmission {
   /// Legacy single link (now stored as a LINK item in `items`).
   url           String?
   note          String?
+  /// Video tasks of brands with a video count (Brand.minVideos): how many videos the editor says are in the folder.
+  videoCount    Int?
   submittedById String
   decision      ReviewDecision?
   decisionNote  String?
@@ -697,6 +699,9 @@ model Brand {
   active     Boolean   @default(true)
   /// Restricted: only people given access (Roles & permissions) and the Master Admin see its products.
   restricted Boolean   @default(false)
+  /// Video tasks of this brand's products: the editor confirms how many videos are in the folder (at least this many).
+  /// Null = not asked.
+  minVideos  Int?
   order      Int       @default(0)
   createdAt  DateTime  @default(now())
   products   Product[]

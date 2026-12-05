@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isChecklistComplete, missingRequiredCount } from "@/lib/domain/checklist";
 import { isOpenStatus } from "@/lib/domain/assignment";
-import { FOLLOW_UP_LABELS, isReviewedType, laneOf, submissionError, TASK_TYPE_LABELS, TASK_TYPE_SHORT } from "@/lib/domain/labels";
+import { FOLLOW_UP_LABELS, isReviewedType, laneOf, submissionError, TASK_TYPE_LABELS, videoCountError, videosRequired, TASK_TYPE_SHORT } from "@/lib/domain/labels";
 import { can } from "@/lib/domain/permissions";
 import {
   canWorkOnTask,
@@ -196,7 +196,7 @@ export const updateBriefAction = defineAction({
  */
 export const markReadyAction = defineAction({
   schema: markReadySchema,
-  run: async ({ taskId, ready, links, note }, { user }) => {
+  run: async ({ taskId, ready, links, note, videoCount }, { user }) => {
     const now = new Date();
     const label = await db.$transaction(async (tx) => {
       const { product, snap } = await taskWithProduct(tx, taskId);
@@ -222,6 +222,9 @@ export const markReadyAction = defineAction({
       const unique = [...new Set(links)];
       const missing = submissionError(task.type, { links: unique.length });
       if (missing) throw new ActionError(missing);
+      const brand = product.brandId ? await tx.brand.findUnique({ where: { id: product.brandId }, select: { minVideos: true } }) : null;
+      const countError = videoCountError(task.type, brand?.minVideos, videoCount);
+      if (countError) throw new ActionError(countError);
       const planned = planSubmitTask(snap, taskId);
       if (!planned.ok) throw new ActionError(planned.error);
       const last = await tx.taskSubmission.aggregate({ where: { taskId }, _max: { version: true } });
@@ -230,6 +233,7 @@ export const markReadyAction = defineAction({
           taskId,
           version: (last._max.version ?? 0) + 1,
           note,
+          videoCount: videosRequired(task.type, brand?.minVideos) !== null ? videoCount : null,
           submittedById: user.id,
           createdAt: now,
           items: { create: unique.map((url, i) => ({ order: i, kind: "LINK" as const, url })) },
