@@ -63,7 +63,7 @@ export function ProductActions({ product, viewer }: { product: ProductDetail; vi
     live && canBatch ? { key: "batch" as const, label: "Request new creative batch", icon: SparklesIcon } : null,
     live && canCampaign ? { key: "complete" as const, label: "Mark completed", icon: CheckCheckIcon } : null,
     targets.length ? { key: "sendBack" as const, label: "Send back…", icon: CornerUpLeftIcon } : null,
-    canOverride ? { key: "override" as const, label: "Admin override…", icon: PencilLineIcon } : null,
+    canOverride ? { key: "override" as const, label: "Edit product…", icon: PencilLineIcon } : null,
   ].filter(Boolean) as { key: DialogKey; label: string; icon: React.ComponentType }[];
 
   if (menuItems.length === 0 && !canKill && !canDelete) return null;

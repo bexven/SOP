@@ -16,3 +16,19 @@ export function canEditProduct(subject: { id: string; role: string; permissions?
 }
 
 export const VIEW_ONLY_MESSAGE = "You can view this product, but only Admins and people assigned to it can change it.";
+
+/**
+ * Who changes the product details (name, brand, prices, links…) after research was submitted: an Admin, or someone
+ * with "Edit product details" who may edit this product (assigned / Edit every product).
+ */
+export function canEditProductDetails(subject: { id: string; role: string; permissions: readonly string[] }, p: ProductAssignment): boolean {
+  if (subject.role === "ADMIN") return true;
+  return subject.permissions.includes("product.override") && canEditProduct(subject, p);
+}
+
+/** Job roles who keep the research task of a product they add (everyone else's goes to a Researcher). */
+export const KEEPS_OWN_RESEARCH = ["RESEARCHER", "IMAGE_DESIGNER"] as const;
+
+export function keepsOwnResearch(jobRole: string): boolean {
+  return (KEEPS_OWN_RESEARCH as readonly string[]).includes(jobRole);
+}

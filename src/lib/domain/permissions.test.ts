@@ -19,14 +19,17 @@ describe("permissions", () => {
 
   it("role defaults: admin-only areas stay off for everyone else", () => {
     for (const role of ROLES.filter((r) => r !== "ADMIN")) {
-      for (const cap of ["settings.manage", "overview.view", "product.override", "task.reassignAny"] as const) {
+      for (const cap of ["settings.manage", "overview.view", "task.reassignAny"] as const) {
         expect(can(as(role), cap)).toBe(false);
       }
     }
+    // Edit product details: Image Designers only (still limited to products they are assigned to).
+    expect(ROLES.filter((r) => r !== "ADMIN" && can(as(r), "product.override"))).toEqual(["IMAGE_DESIGNER"]);
   });
 
   it("role defaults match the agreed matrix", () => {
     expect(can(as("RESEARCHER"), "product.create")).toBe(true);
+    expect(can(as("IMAGE_DESIGNER"), "product.create")).toBe(true);
     expect(can(as("MEDIA_BUYER"), "product.create")).toBe(false);
     for (const cap of ["task.review", "brief.edit", "campaign.manage", "orders.manage", "product.kill"] as const) {
       expect(can(as("MEDIA_BUYER"), cap)).toBe(true);
@@ -51,20 +54,19 @@ describe("navigation", () => {
     expect(keys(as("ADMIN"))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments", "adbudget", "overview"]);
   });
   it("shows Research only to people allowed to see it", () => {
-    for (const r of ["RESEARCHER", "REVIEWER"] as const) {
+    for (const r of ["RESEARCHER", "REVIEWER", "IMAGE_DESIGNER"] as const) {
       expect(keys(as(r))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders"]);
     }
     expect(keys(as("MEDIA_BUYER"))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments"]);
-    for (const r of ["IMAGE_DESIGNER", "VIDEO_EDITOR"] as const) {
-      expect(keys(as(r))).toEqual(["dashboard", "creative", "tasks", "products", "pipeline", "orders"]);
-    }
+    expect(keys(as("VIDEO_EDITOR"))).toEqual(["dashboard", "creative", "tasks", "products", "pipeline", "orders"]);
     expect(keys(as("VIDEO_EDITOR", ["research.view"]))).toContain("research");
   });
 });
 
 describe("early-stage visibility", () => {
   it("hides research and review from people without Research access until approved", () => {
-    expect(canSeeProduct(as("IMAGE_DESIGNER"), "RESEARCH", null)).toBe(false);
+    expect(canSeeProduct(as("IMAGE_DESIGNER"), "RESEARCH", null)).toBe(true);
+    expect(canSeeProduct(as("VIDEO_EDITOR"), "RESEARCH", null)).toBe(false);
     expect(canSeeProduct(as("VIDEO_EDITOR"), "REVIEW", null)).toBe(false);
     expect(canSeeProduct(as("VIDEO_EDITOR"), "KILLED", "REVIEW")).toBe(false);
     expect(canSeeProduct(as("VIDEO_EDITOR"), "CREATIVE", null)).toBe(true);

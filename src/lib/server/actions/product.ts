@@ -33,6 +33,7 @@ import { logEvents, notify } from "../services/events";
 import { createRunningProduct } from "../services/running-product";
 import { adminShippingData, currentRates, researchData, settingsRateFor, shippingData } from "../services/product-helpers";
 import { loadSnapshot } from "../services/snapshot";
+import { canEditProductDetails, keepsOwnResearch } from "@/lib/domain/product-access";
 
 function revalidateProduct() {
   revalidatePath("/", "layout");
@@ -73,10 +74,10 @@ export const createProductAction = defineAction({
         data: { productId: product.id, fromStage: null, toStage: "RESEARCH", actorId: user.id, at: now },
       });
 
-      // The research task belongs to its creator when they are a researcher; otherwise
+      // The research task belongs to its creator when they are a researcher or image designer; otherwise
       // (e.g. an Admin) it goes to a researcher — or stays with the creator if there is none.
       const assigneeId =
-        user.jobRole === "RESEARCHER" ? user.id : ((await autoAssign(tx, ["RESEARCHER"], now, { brandId: product.brandId }))[0] ?? user.id);
+        keepsOwnResearch(user.jobRole) ? user.id : ((await autoAssign(tx, ["RESEARCHER"], now, { brandId: product.brandId }))[0] ?? user.id);
       if (assigneeId === user.id) await tx.user.update({ where: { id: user.id }, data: { lastAssignedAt: now } });
       const [templates, sla] = await Promise.all([
         tx.checklistTemplateItem.findMany({ where: { taskType: "RESEARCH", active: true } }),
@@ -122,8 +123,11 @@ export const updateResearchAction = defineAction({
     await db.$transaction(async (tx) => {
       const { product, snap } = await loadSnapshot(tx, productId);
       const inResearch = product.stage === "RESEARCH";
-      if (!inResearch && user.role !== "ADMIN") {
-        throw new ActionError("Research is locked after submission. Ask an Admin to change it.");
+      if (!inResearch) {
+        const tasks = await tx.task.findMany({ where: { productId }, select: { assigneeId: true } });
+        if (!canEditProductDetails(user, { mediaBuyerId: product.mediaBuyerId, assigneeIds: tasks.map((t) => t.assigneeId) })) {
+          throw new ActionError("Research is locked after submission. Ask an Admin to change it.");
+        }
       }
       const task = researchTask(snap);
       if (inResearch && (!task || !canWorkOnTask(user, task))) throw new ActionError("Only the assigned researcher or an Admin can edit this.");

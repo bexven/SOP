@@ -287,7 +287,7 @@ src/generated/     Prisma client (generated, git-ignored)
   Creative / launch checklists keep their required items.
 - **New permissions** (unticked by default): `product.editAll` (Edit every product), `orders.placeTest` (Place test orders — Media
   Buyers / Supply Chain still can by job role), `tasks.manageAll` (Manage all board tasks: edit / move / delete anyone's).
-  `product.override` is now labelled "Correct product details".
+  `product.override` is now labelled "Edit product details" (Round 15).
 
 ## Round 12 (quick actions, more time, my products, search, history, guide)
 - **Home quick actions** (`components/queue/quick-actions.tsx`): review rows have **Approve / Changes** (note popover);
@@ -321,6 +321,15 @@ src/generated/     Prisma client (generated, git-ignored)
   may edit (`batch.request` + `canEditProduct`) and request a new batch (same `requestBatchAction` as the product page's
   "New batch"; shared fields in `creative/batch-fields.tsx`); **New product** = add an already-running product with its new
   creatives — the Add Product form is shown right in the window (`NewProductForm embedded`: no mode choice, creatives always requested). Shown to people with `batch.request` or `product.addRunning`.
+
+## Round 15 (Image Designers research, Edit product)
+- **Image Designers** get **See Research**, **Add products** and **Edit product details** by default (role defaults + data
+  migration `20261205090000_image_designer_research`, which updates the "Image Designer" permission role and recomputes its
+  people's permissions). A Researcher **or Image Designer** keeps the research task of a product they add (`keepsOwnResearch()`),
+  so they fill it in and submit it themselves.
+- **Edit product**: `product.override` is labelled **"Edit product details"**. After research, Admins or people with it who may
+  edit the product (`canEditProductDetails()` = permission + assigned / Edit every product) see **Edit product** on Research &
+  review (the research form, changes logged old → new) and **Edit product…** in the ⋯ menu (all fields).
 
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document

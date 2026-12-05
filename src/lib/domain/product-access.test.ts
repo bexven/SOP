@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canEditProduct, isAssignedToProduct } from "./product-access";
+import { canEditProduct, canEditProductDetails, isAssignedToProduct, keepsOwnResearch } from "./product-access";
 
 const p = { mediaBuyerId: "mb", assigneeIds: ["designer", null, "editor"] };
 
@@ -18,5 +18,21 @@ describe("product edit access", () => {
   });
   it("lets people with 'Edit every product' edit unassigned products", () => {
     expect(canEditProduct({ id: "reviewer", role: "REVIEWER", permissions: ["product.editAll"] }, p)).toBe(true);
+  });
+});
+
+describe("canEditProductDetails / keepsOwnResearch", () => {
+  const p = { mediaBuyerId: "mb", assigneeIds: ["designer"] };
+  it("needs Edit product details and an assignment, unless Admin", () => {
+    expect(canEditProductDetails({ id: "a", role: "ADMIN", permissions: [] }, p)).toBe(true);
+    expect(canEditProductDetails({ id: "designer", role: "IMAGE_DESIGNER", permissions: ["product.override"] }, p)).toBe(true);
+    expect(canEditProductDetails({ id: "designer", role: "IMAGE_DESIGNER", permissions: [] }, p)).toBe(false);
+    expect(canEditProductDetails({ id: "other", role: "IMAGE_DESIGNER", permissions: ["product.override"] }, p)).toBe(false);
+    expect(canEditProductDetails({ id: "other", role: "IMAGE_DESIGNER", permissions: ["product.override", "product.editAll"] }, p)).toBe(true);
+  });
+  it("researchers and image designers keep their own research", () => {
+    expect(keepsOwnResearch("RESEARCHER")).toBe(true);
+    expect(keepsOwnResearch("IMAGE_DESIGNER")).toBe(true);
+    expect(keepsOwnResearch("MEDIA_BUYER")).toBe(false);
   });
 });

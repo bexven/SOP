@@ -55,7 +55,7 @@ export function ResearchForm({
   /** After research: the method and rate the product was submitted with (kept while the method stays). */
   frozenShipping?: { method: ShippingMethodKey | null; rate: string | null } | null;
   brands: { id: string; name: string; color: string; active: boolean }[];
-  /** "admin": an Admin editing a product after research (no checklist / submit; changes are logged). */
+  /** "admin": editing a product after research (no checklist / submit; changes are logged). */
   mode?: "research" | "admin";
   onDone?: () => void;
   productId: string;
@@ -317,7 +317,7 @@ export function ResearchForm({
         {mode === "research" ? <ChecklistPanel items={checklist} editable={editable} optional /> : null}
         {editable && mode === "admin" ? (
           <div className="surface sticky bottom-3 grid gap-2 rounded-panel p-3">
-            <p className="text-meta font-normal text-slate-600">You&apos;re editing as Admin. Every change is logged on the timeline (old → new).</p>
+            <p className="text-meta font-normal text-slate-600">Every change is logged on the timeline (old → new).</p>
             <div className="flex gap-2">
               <Button variant="outline" onClick={onDone} disabled={pending} className="flex-1">
                 Cancel

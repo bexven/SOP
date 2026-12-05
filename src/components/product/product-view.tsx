@@ -224,7 +224,8 @@ function ReviewPhase({ product, viewer }: { product: ProductDetail; viewer: View
   const research = product.tasks.find((t) => t.type === "RESEARCH");
   const inResearch = product.stage === "RESEARCH";
   const canEditResearch = inResearch && !!research && canWorkOnTask(viewer, { assigneeId: research.assignee?.id ?? null });
-  const isAdmin = viewer.role === "ADMIN";
+  // After research: Admins, or people with "Edit product details" who are assigned to the product.
+  const canFix = viewer.role === "ADMIN" || (product.editable && can(viewer, "product.override"));
   const [adminEditing, setAdminEditing] = useState(false);
   const showForm = (inResearch && research) || adminEditing;
   // The creative brief stays hidden until the product is approved for testing.
@@ -250,16 +251,16 @@ function ReviewPhase({ product, viewer }: { product: ProductDetail; viewer: View
         {approved ? (
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-section text-slate-900">Research</h2>
-            {!inResearch && isAdmin && !adminEditing ? (
+            {!inResearch && canFix && !adminEditing ? (
               <Button variant="outline" size="sm" onClick={() => setAdminEditing(true)}>
-                <PencilIcon /> Edit details (Admin)
+                <PencilIcon /> Edit product
               </Button>
             ) : null}
           </div>
-        ) : !inResearch && isAdmin && !adminEditing ? (
+        ) : !inResearch && canFix && !adminEditing ? (
           <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={() => setAdminEditing(true)}>
-              <PencilIcon /> Edit details (Admin)
+              <PencilIcon /> Edit product
             </Button>
           </div>
         ) : null}
@@ -270,7 +271,7 @@ function ReviewPhase({ product, viewer }: { product: ProductDetail; viewer: View
             onDone={() => setAdminEditing(false)}
             key={(research?.id ?? "") + product.stage}
             productId={product.id}
-            editable={canEditResearch || (isAdmin && !inResearch)}
+            editable={canEditResearch || (canFix && !inResearch)}
             checklist={research?.checklist ?? []}
             rates={
               product.thresholds
