@@ -343,6 +343,31 @@ src/generated/     Prisma client (generated, git-ignored)
   sent for review (`videosRequired()` / `videoCountError()` in `domain/labels.ts`); stored on `TaskSubmission.videoCount` and
   shown to the reviewer ("4 videos in the folder").
 
+## WhatsApp Follow-up module (Dec 2026)
+- **What**: post-delivery customer follow-up CRM. Sidebar section **WhatsApp Follow-up**: Follow-up dashboard (`/followup`), Customers
+  (`/followup/customers`, tabs All · Pending · Recently contacted · Recurring · Expired, server-side filters + 50/page), customer
+  profile (`/followup/customers/[id]`), Message templates (`/followup/templates`), Import history (`/followup/imports`, new import at
+  `/followup/imports/new`), failed-rows CSV at `/api/followup/imports/[id]/failed`.
+- **Permissions** (group "WhatsApp follow-up"): `followup.view` (use it, message, record contacts), `followup.import` (CSV) — both
+  Customer Support by default (migration `20261209090000_whatsapp_followup` updates that role) — and `followup.manage` (templates,
+  every import, team activity; Admins).
+- **Tables**: `FollowupCustomer` (one per normalized phone, unique; denormalised totals, `pendingSince`, `lastContactAt/ById`,
+  `version`), `FollowupOrder` (one per order line, unique `dedupeKey`), `FollowupCycle` (a follow-up: opened by new purchases, closed by
+  the contact), `FollowupContact` (permanent, employee-confirmed; message + template name snapshot), `MessageTemplate`, `FollowupImport`
+  (log, counters, failed rows JSON). The owner's "Post-delivery follow-up" template is inserted as the default by the migration.
+- **Rules** (`domain/followup.ts`, tested): `normalizePhone()` (BD formats → `8801XXXXXXXXX`; other countries only with +/00),
+  `parseDeliveryDate()` (ISO, day-first by default, month names), `orderDedupeKey()` (order ID + product + variation; without an ID:
+  phone + product + variation + day), `opensFollowUp()` (a new line opens / joins the customer's ONE open follow-up unless they were
+  contacted on or after its delivery day), `followupStatus()` (PENDING / RECENT ≤ 30 days / EXPIRED, from timestamps — nothing is
+  deleted), `renderTemplate()` ({firstname} {fullname} {productname} {productnames} {deliverydate} {orderid}), `whatsAppUrl()`.
+  CSV reader/writer in `domain/csv.ts` (no dependency).
+- **Import** (`services/followup.ts` `importRows`): the browser parses + maps columns + previews; rows go to the server in batches of
+  ≤400 (a customer's rows stay together) — each batch is one transaction: validate again → skip existing keys → create customers
+  (skipDuplicates) → `SELECT … FOR UPDATE` the batch's customers → attach lines to the open cycle → `createMany skipDuplicates` →
+  recompute totals in SQL. Parallel imports can't duplicate customers or orders.
+- **Contact** (`recordContact`): only after the employee confirms "Yes, I sent it" (or ticks customers + confirms); opening WhatsApp
+  records nothing. Guarded by `version` (two people confirming at once → one record, the other is told who). Sender = signed-in user.
+
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document
   listener) or a push/replace from `useNavRouter()` (use it instead of `useRouter()` when navigating in code); finishes once

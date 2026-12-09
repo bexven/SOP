@@ -1,6 +1,22 @@
 import { can, canSeeEarlyStages, type Subject } from "./permissions";
 
-export type NavKey = "dashboard" | "tasks" | "research" | "creative" | "pipeline" | "products" | "orders" | "shipments" | "adbudget" | "overview" | "team" | "roles";
+export type NavKey =
+  | "dashboard"
+  | "tasks"
+  | "research"
+  | "creative"
+  | "pipeline"
+  | "products"
+  | "orders"
+  | "shipments"
+  | "followup"
+  | "fucustomers"
+  | "futemplates"
+  | "fuimports"
+  | "adbudget"
+  | "overview"
+  | "team"
+  | "roles";
 
 export type NavItem = {
   key: NavKey;
@@ -8,8 +24,8 @@ export type NavItem = {
   href: string;
   /** Short help shown under the label in the menu. */
   hint: string;
-  /** "products" items sit under the Products ▾ menu, "admin" under Admin ▾. */
-  section: "main" | "products" | "admin";
+  /** "products" items sit under the Products ▾ menu, "admin" under Admin ▾, "followup" under WhatsApp Follow-up. */
+  section: "main" | "products" | "followup" | "admin";
 };
 
 
@@ -39,7 +55,11 @@ const ALL: (NavItem & { visible: (s: Subject, ctx: Ctx) => boolean })[] = [
   { key: "pipeline", label: "Pipeline", href: "/pipeline", hint: "Every product by stage", section: "products", visible: () => true },
   { key: "orders", label: "Orders", href: "/orders", hint: "Stock orders and scaling", section: "products", visible: () => true },
   { key: "shipments", label: "Shipments", href: "/shipments", hint: "Purchases on the way, costs and arrivals", section: "products", visible: (r) => can(r, "shipments.view") },
-{ key: "adbudget", label: "Ad budget", href: "/ad-budget", hint: "Provider payments, account funds and ad spend", section: "admin", visible: (r) => can(r, "adbudget.view") },
+  { key: "followup", label: "Follow-up dashboard", href: "/followup", hint: "Customers to message after delivery", section: "followup", visible: (r) => can(r, "followup.view") },
+  { key: "fucustomers", label: "Customers", href: "/followup/customers", hint: "Pending, contacted and recurring customers", section: "followup", visible: (r) => can(r, "followup.view") },
+  { key: "futemplates", label: "Message templates", href: "/followup/templates", hint: "WhatsApp messages with placeholders", section: "followup", visible: (r) => can(r, "followup.manage") },
+  { key: "fuimports", label: "Import history", href: "/followup/imports", hint: "Delivered-order CSV uploads", section: "followup", visible: (r) => can(r, "followup.import") || can(r, "followup.manage") },
+  { key: "adbudget", label: "Ad budget", href: "/ad-budget", hint: "Provider payments, account funds and ad spend", section: "admin", visible: (r) => can(r, "adbudget.view") },
     { key: "overview", label: "Overview", href: "/overview", hint: "Workload and bottlenecks", section: "admin", visible: (r) => can(r, "overview.view") },
   // Only the Master Admin manages people, names, roles and PINs.
   { key: "team", label: "Team", href: "/team", hint: "People, names and PINs", section: "admin", visible: (_r, ctx) => ctx.isMaster },

@@ -14,7 +14,7 @@ import { usePendingPath } from "./nav-progress";
 export const SIDEBAR_COOKIE = "sop_sidebar";
 
 export function isActive(pathname: string, href: string) {
-  if (href === "/team") return pathname === "/team";
+  if (href === "/team" || href === "/followup") return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -24,6 +24,7 @@ export function navGroups(items: NavItem[]) {
     { label: null, items: items.filter((i) => i.key === "dashboard") },
     { label: "Work", items: items.filter((i) => i.section === "main" && i.key !== "dashboard") },
     { label: "Products", items: items.filter((i) => i.section === "products") },
+    { label: "WhatsApp Follow-up", items: items.filter((i) => i.section === "followup") },
     { label: "Admin", items: items.filter((i) => i.section === "admin") },
   ].filter((g) => g.items.length > 0);
 }
