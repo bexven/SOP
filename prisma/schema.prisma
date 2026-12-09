@@ -221,23 +221,27 @@ model User {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  createdProducts Product[]           @relation("ProductCreator")
-  ownedProducts   Product[]           @relation("ProductMediaBuyer")
-  tasks           Task[]              @relation("TaskAssignee")
-  submissions     TaskSubmission[]    @relation("Submitter")
-  decisions       TaskSubmission[]    @relation("Decider")
-  comments        Comment[]
-  mentions        CommentMention[]
-  notifications   Notification[]      @relation("NotifRecipient")
-  events          ActivityEvent[]
-  avatarAsset     Asset?              @relation("UserAvatar", fields: [avatarAssetId], references: [id])
-  assetComments   AssetComment[]
-  orders          ProductOrder[]      @relation("OrderCreator")
-  testOrders      TestOrder[]         @relation("TestOrderCreator")
-  manualAssigned  ManualTask[]        @relation("ManualTaskAssignee")
-  manualCreated   ManualTask[]        @relation("ManualTaskCreator")
-  manualComments  ManualTaskComment[] @relation("ManualTaskCommentAuthor")
-  pushDevices     PushDevice[]
+  createdProducts      Product[]           @relation("ProductCreator")
+  ownedProducts        Product[]           @relation("ProductMediaBuyer")
+  tasks                Task[]              @relation("TaskAssignee")
+  submissions          TaskSubmission[]    @relation("Submitter")
+  decisions            TaskSubmission[]    @relation("Decider")
+  comments             Comment[]
+  mentions             CommentMention[]
+  notifications        Notification[]      @relation("NotifRecipient")
+  events               ActivityEvent[]
+  avatarAsset          Asset?              @relation("UserAvatar", fields: [avatarAssetId], references: [id])
+  assetComments        AssetComment[]
+  orders               ProductOrder[]      @relation("OrderCreator")
+  testOrders           TestOrder[]         @relation("TestOrderCreator")
+  manualAssigned       ManualTask[]        @relation("ManualTaskAssignee")
+  manualCreated        ManualTask[]        @relation("ManualTaskCreator")
+  manualComments       ManualTaskComment[] @relation("ManualTaskCommentAuthor")
+  pushDevices          PushDevice[]
+  followupContacts     FollowupContact[]   @relation("FollowupContactEmployee")
+  followupLastContacts FollowupCustomer[]  @relation("FollowupLastContactBy")
+  followupImports      FollowupImport[]    @relation("FollowupImportUploader")
+  messageTemplates     MessageTemplate[]   @relation("MessageTemplateCreator")
 
   @@index([role, active])
 }
@@ -980,4 +984,154 @@ model PushDevice {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ── WhatsApp follow-up ──────────────────────────────────────────────────────────────────────────────────
+// Customers of delivered orders (one per normalized WhatsApp number), their order lines, follow-up cycles and
+// the permanent log of employee-confirmed contacts. Rules live in src/lib/domain/followup*.ts.
+
+/// One customer per normalized phone number (digits only, e.g. 8801712345678).
+model FollowupCustomer {
+  id               String    @id @default(cuid())
+  phone            String    @unique
+  /// The number as it was first imported.
+  phoneRaw         String
+  firstName        String
+  fullName         String?
+  email            String?
+  firstPurchaseOn  DateTime? @db.Date
+  latestPurchaseOn DateTime? @db.Date
+  /// Distinct orders (order IDs; lines without an ID count one each).
+  orderCount       Int       @default(0)
+  /// Order lines (products) bought.
+  productCount     Int       @default(0)
+  /// Set while a follow-up is open (new purchases waiting for a message); null when nothing is pending.
+  pendingSince     DateTime?
+  /// Latest employee-confirmed contact (the 30-day contact period runs from here).
+  lastContactAt    DateTime?
+  lastContactById  String?
+  /// Bumped on every contact so two people confirming at once can't both record it.
+  version          Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  lastContactBy User?             @relation("FollowupLastContactBy", fields: [lastContactById], references: [id], onDelete: SetNull)
+  orders        FollowupOrder[]
+  cycles        FollowupCycle[]
+  contacts      FollowupContact[]
+
+  @@index([latestPurchaseOn])
+  @@index([pendingSince])
+  @@index([lastContactAt])
+  @@index([orderCount])
+}
+
+/// One delivered order line (a product on an order). Never duplicated: `dedupeKey` is unique.
+model FollowupOrder {
+  id          String   @id @default(cuid())
+  customerId  String
+  /// Order ID from the CSV, when there is one.
+  orderRef    String?
+  /// Order ID + product + variation, or (no order ID) phone + product + variation + delivery date.
+  dedupeKey   String   @unique
+  productName String
+  variation   String?
+  deliveredOn DateTime @db.Date
+  status      String?
+  importId    String?
+  /// The follow-up this purchase belongs to (null = delivered before the last contact, history only).
+  cycleId     String?
+  createdAt   DateTime @default(now())
+
+  customer FollowupCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  import   FollowupImport?  @relation(fields: [importId], references: [id], onDelete: SetNull)
+  cycle    FollowupCycle?   @relation(fields: [cycleId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, deliveredOn])
+  @@index([orderRef])
+  @@index([cycleId])
+}
+
+/// A follow-up opportunity: opened by new purchases, closed by the contact that covered them.
+model FollowupCycle {
+  id         String    @id @default(cuid())
+  customerId String
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+
+  customer FollowupCustomer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   FollowupOrder[]
+  contacts FollowupContact[]
+
+  @@index([customerId, closedAt])
+}
+
+/// An employee-confirmed WhatsApp message (never deleted). The system can't know if WhatsApp delivered it.
+model FollowupContact {
+  id           String   @id @default(cuid())
+  customerId   String
+  employeeId   String
+  templateId   String?
+  /// Template name at the time (kept if the template is renamed or deleted).
+  templateName String?
+  /// The message the employee prepared (null when marked from the list without preparing one here).
+  message      String?
+  contactedAt  DateTime @default(now())
+  cycleId      String?
+  /// Order lines this contact covered (FollowupOrder ids) and their product names.
+  orderIds     String[] @default([])
+  products     String[] @default([])
+  note         String?
+
+  customer FollowupCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  employee User             @relation("FollowupContactEmployee", fields: [employeeId], references: [id])
+  template MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  cycle    FollowupCycle?   @relation(fields: [cycleId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, contactedAt])
+  @@index([employeeId, contactedAt])
+  @@index([contactedAt])
+}
+
+/// WhatsApp message templates with {firstname}-style placeholders.
+model MessageTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  body        String
+  active      Boolean  @default(true)
+  isDefault   Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User?             @relation("MessageTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  contacts  FollowupContact[]
+}
+
+/// One uploaded CSV of delivered orders (import log + summary + rows that failed).
+model FollowupImport {
+  id               String    @id @default(cuid())
+  fileName         String
+  uploadedById     String
+  status           String    @default("RUNNING")
+  /// CSV header row (used for the failed-rows download).
+  headers          String[]  @default([])
+  totalRows        Int       @default(0)
+  imported         Int       @default(0)
+  newCustomers     Int       @default(0)
+  updatedCustomers Int       @default(0)
+  duplicates       Int       @default(0)
+  invalidPhones    Int       @default(0)
+  failed           Int       @default(0)
+  /// Customers whose follow-up opened or grew with this import.
+  newFollowups     Int       @default(0)
+  /// [{ row, reason, cells }] for rows that were not imported (duplicates excluded).
+  failedRows       Json      @default("[]")
+  startedAt        DateTime  @default(now())
+  finishedAt       DateTime?
+
+  uploadedBy User            @relation("FollowupImportUploader", fields: [uploadedById], references: [id])
+  orders     FollowupOrder[]
+
+  @@index([startedAt])
 }

@@ -48,10 +48,10 @@ describe("permissions", () => {
 describe("navigation", () => {
   const keys = (s: ReturnType<typeof as>, isMaster = false) => navItemsFor(s, { isMaster }).map((i) => i.key);
   it("gives the Master Admin every menu", () => {
-    expect(keys(as("ADMIN"), true)).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments", "adbudget", "overview", "team", "roles"]);
+    expect(keys(as("ADMIN"), true)).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments", "followup", "fucustomers", "futemplates", "fuimports", "adbudget", "overview", "team", "roles"]);
   });
   it("hides Team and Roles from admins who aren't the master", () => {
-    expect(keys(as("ADMIN"))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments", "adbudget", "overview"]);
+    expect(keys(as("ADMIN"))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments", "followup", "fucustomers", "futemplates", "fuimports", "adbudget", "overview"]);
   });
   it("shows Research only to people allowed to see it", () => {
     for (const r of ["RESEARCHER", "REVIEWER", "IMAGE_DESIGNER"] as const) {
@@ -60,6 +60,8 @@ describe("navigation", () => {
     expect(keys(as("MEDIA_BUYER"))).toEqual(["dashboard", "research", "creative", "tasks", "products", "pipeline", "orders", "shipments"]);
     expect(keys(as("VIDEO_EDITOR"))).toEqual(["dashboard", "creative", "tasks", "products", "pipeline", "orders"]);
     expect(keys(as("VIDEO_EDITOR", ["research.view"]))).toContain("research");
+    // WhatsApp follow-up: Customer Support by default; templates only with Manage follow-up.
+    expect(keys(as("CUSTOMER_SUPPORT"))).toEqual(["dashboard", "creative", "tasks", "products", "pipeline", "orders", "followup", "fucustomers", "fuimports"]);
   });
 });
 

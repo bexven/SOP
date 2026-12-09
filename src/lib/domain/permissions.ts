@@ -19,6 +19,7 @@ export const CAPABILITY_GROUPS = [
   "Orders",
   "Shipments",
   "Ad budget",
+  "WhatsApp follow-up",
   "Admin",
 ] as const;
 export type CapabilityGroup = (typeof CAPABILITY_GROUPS)[number];
@@ -50,6 +51,9 @@ export const CAPABILITIES = {
   "shipments.manage": { group: "Shipments", label: "Manage shipments", hint: "Add, edit and re-order shipments, mark paid / arrived, add vendors", defaults: ["SUPPLY_CHAIN", "MEDIA_BUYER"] },
   "adbudget.view": { group: "Ad budget", label: "See ad budget", hint: "Ad Budget: payments to the fund provider, account balances and ad spend", defaults: [] },
   "adbudget.manage": { group: "Ad budget", label: "Manage ad budget", hint: "Record payments, credits and ad spend; add ad accounts and providers", defaults: [] },
+  "followup.view": { group: "WhatsApp follow-up", label: "WhatsApp follow-up", hint: "See delivered-order customers, message them on WhatsApp and record contacts", defaults: ["CUSTOMER_SUPPORT"] },
+  "followup.import": { group: "WhatsApp follow-up", label: "Import delivered orders", hint: "Upload delivered-order CSV files", defaults: ["CUSTOMER_SUPPORT"] },
+  "followup.manage": { group: "WhatsApp follow-up", label: "Manage follow-up", hint: "Message templates, every import and the team's contact activity", defaults: [] },
   "product.sendBack": { group: "Products", label: "Send back", hint: "Send a product back to an earlier stage", defaults: ["MEDIA_BUYER", "REVIEWER"] },
   "product.kill": { group: "Products", label: "Drop products", hint: "Stop working on a product", defaults: ["MEDIA_BUYER"] },
   "product.override": { group: "Products", label: "Edit product details", hint: "Edit the details of products they are assigned to, at any stage (logged)", defaults: ["IMAGE_DESIGNER"] },
