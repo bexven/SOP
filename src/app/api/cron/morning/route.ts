@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runDueReminders, runMorningDigest } from "@/lib/server/services/alerts";
+import { refreshFollowups } from "@/lib/server/services/followup";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,6 +21,8 @@ export async function GET(request: NextRequest) {
     console.error("[alerts] reminders", e);
     return { reminders: 0 };
   });
+  // WhatsApp follow-up: skip missed steps and refresh what's due today.
+  await refreshFollowups().catch((e) => console.error("[followup] refresh", e));
   const result = await runMorningDigest();
   return NextResponse.json({ ok: true, ...reminders, ...result });
 }

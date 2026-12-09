@@ -22,6 +22,7 @@ export const importRowSchema = z.object({
 export const IMPORT_CHUNK_ROWS = 400;
 
 export const startImportSchema = z.object({
+  source: z.enum(["CSV", "PATHAO"]).default("CSV"),
   fileName: z.string().trim().min(1).max(200),
   headers: z.array(z.string().max(300)).max(200),
   totalRows: z.number().int().min(1).max(200_000),
@@ -39,6 +40,8 @@ export const recordContactSchema = z.object({
   customerId: idSchema,
   /** The customer's version the employee saw; a newer one means someone else just recorded a contact. */
   version: z.number().int().min(0),
+  /** The sequence step this message is (omit for an extra message, or "whatever is due" from the list). */
+  stepId: idSchema.optional().nullable(),
   templateId: idSchema.optional().nullable(),
   message: z.string().trim().max(4000).optional().nullable(),
   note: z.string().trim().max(500).optional().nullable(),
@@ -51,6 +54,7 @@ export const recordContactsSchema = z.object({
         customerId: idSchema,
         version: z.number().int().min(0),
         /** Set when the employee prepared the message here before opening WhatsApp. */
+        stepId: idSchema.optional().nullable(),
         templateId: idSchema.optional().nullable(),
         message: z.string().trim().max(4000).optional().nullable(),
       }),
@@ -68,3 +72,22 @@ export const templateSchema = z.object({
 
 export const templateIdSchema = z.object({ id: idSchema });
 export const templateActiveSchema = z.object({ id: idSchema, active: z.boolean() });
+
+export const skipStepSchema = z.object({ stepId: idSchema, reason: z.string().trim().min(2, "Say why").max(200) });
+export const stopFollowupsSchema = z.object({ customerId: idSchema, reason: z.string().trim().min(2, "Say why").max(200) });
+export const resumeFollowupsSchema = z.object({ customerId: idSchema });
+
+export const stepConfigsSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        key: z.string().min(1).max(20),
+        label: z.string().trim().min(2, "Every step needs a name").max(40),
+        offsetDays: z.number().int().min(0).max(730),
+        active: z.boolean(),
+        templateId: idSchema.nullable(),
+      }),
+    )
+    .min(1)
+    .max(12),
+});

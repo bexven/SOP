@@ -368,6 +368,25 @@ src/generated/     Prisma client (generated, git-ignored)
 - **Contact** (`recordContact`): only after the employee confirms "Yes, I sent it" (or ticks customers + confirms); opening WhatsApp
   records nothing. Guarded by `version` (two people confirming at once → one record, the other is told who). Sender = signed-in user.
 
+## WhatsApp follow-up sequence + Pathao sync (Dec 2026) — supersedes the single 30-day contact above
+- **Sequence per delivery** (`domain/followup-sequence.ts`, tested): steps from `FollowupStepConfig` (THANKS 0 · DAY1 1 · DAY5 5 ·
+  MONTH1 30 · MONTH6 180 days after the delivery day; name, days, template and on/off editable on Message templates → Follow-up
+  steps; changes apply to new sequences). `FollowupStep` (OPEN / DONE / SKIPPED / CANCELLED, `dueOn`). Rules: one message waits per
+  customer (an open step is skipped as missed once a later one is due); a late-imported delivery only keeps the steps still ahead;
+  a **newer** purchase starts a new sequence and cancels the old one's open steps (its products move over if Thank you wasn't sent);
+  **Stop follow-ups** (reason) cancels open steps and blocks new sequences until **Resume**. Customer `nextDueOn` / `nextStepKey`
+  are refreshed by `refreshCustomers()`; `refreshFollowups()` (cron + follow-up page loads + after imports) also gives old cycles
+  steps (Thank you = done if they were messaged).
+- **Messages**: the Message window uses the due step's template; confirming marks that step DONE (`FollowupContact.stepId/stepKey`);
+  a message with no step due is an "extra message" (or tick "count as <step> (sent early)").
+- **Tabs**: Due now · Overdue · Scheduled · All · New customers · Recurring · Stopped (+ "Next step" filter). Dashboard: All, New, Due
+  today, Overdue, Sent today, Recurring, due-by-step chips, latest messages, "Who sent what" (per employee + per step).
+- **Sync** (`/followup/sync`, nav "Sync"): Pathao's merchant API can't list parcels and its webhook has no phone / product, so the sync
+  reads **Pathao's delivered export (CSV)** with the same importer (`source = "PATHAO"`): Consignment ID = order ID, Recipient phone /
+  name, Item Description = product; rows whose status isn't delivered (Return, Cancelled, …) are skipped (`isDeliveredStatus()`,
+  `FollowupImport.notDelivered`). Excel (.xlsx) isn't read yet (needs a dependency the owner hasn't approved). WordPress can later
+  feed the same import service.
+
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document
   listener) or a push/replace from `useNavRouter()` (use it instead of `useRouter()` when navigating in code); finishes once

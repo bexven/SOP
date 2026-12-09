@@ -13,7 +13,7 @@ import {
   MessageCircleIcon,
   ContactIcon,
   FileTextIcon,
-  UploadIcon,
+  RefreshCwIcon,
   PieChartIcon,
   UsersIcon,
 } from "lucide-react";
@@ -31,7 +31,7 @@ export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   followup: MessageCircleIcon,
   fucustomers: ContactIcon,
   futemplates: FileTextIcon,
-  fuimports: UploadIcon,
+  fuimports: RefreshCwIcon,
   adbudget: WalletIcon,
   overview: PieChartIcon,
   team: UsersIcon,

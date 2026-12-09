@@ -58,7 +58,7 @@ const ALL: (NavItem & { visible: (s: Subject, ctx: Ctx) => boolean })[] = [
   { key: "followup", label: "Follow-up dashboard", href: "/followup", hint: "Customers to message after delivery", section: "followup", visible: (r) => can(r, "followup.view") },
   { key: "fucustomers", label: "Customers", href: "/followup/customers", hint: "Pending, contacted and recurring customers", section: "followup", visible: (r) => can(r, "followup.view") },
   { key: "futemplates", label: "Message templates", href: "/followup/templates", hint: "WhatsApp messages with placeholders", section: "followup", visible: (r) => can(r, "followup.manage") },
-  { key: "fuimports", label: "Import history", href: "/followup/imports", hint: "Delivered-order CSV uploads", section: "followup", visible: (r) => can(r, "followup.import") || can(r, "followup.manage") },
+  { key: "fuimports", label: "Sync", href: "/followup/sync", hint: "Bring in delivered parcels from Pathao", section: "followup", visible: (r) => can(r, "followup.import") || can(r, "followup.manage") },
   { key: "adbudget", label: "Ad budget", href: "/ad-budget", hint: "Provider payments, account funds and ad spend", section: "admin", visible: (r) => can(r, "adbudget.view") },
     { key: "overview", label: "Overview", href: "/overview", hint: "Workload and bottlenecks", section: "admin", visible: (r) => can(r, "overview.view") },
   // Only the Master Admin manages people, names, roles and PINs.

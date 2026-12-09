@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { contactPeriodStart, customerType, followupStatus, isWithinContactPeriod, type FollowupStatus } from "@/lib/domain/followup";
+import { customerType, dhakaDate, isWithinContactPeriod } from "@/lib/domain/followup";
+import { sequenceState, type SequenceState } from "@/lib/domain/followup-sequence";
 import { db } from "../db";
 
 const person = { select: { id: true, name: true, avatarColor: true, avatarAssetId: true } } as const;
@@ -9,8 +10,8 @@ export type FuPerson = { id: string; name: string; avatarColor: string; avatarAs
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-export type FuView = "all" | "pending" | "recent" | "recurring" | "expired";
-export const FU_VIEWS: FuView[] = ["all", "pending", "recent", "recurring", "expired"];
+export type FuView = "all" | "due" | "overdue" | "upcoming" | "new" | "recurring" | "stopped";
+export const FU_VIEWS: FuView[] = ["due", "overdue", "upcoming", "all", "new", "recurring", "stopped"];
 
 export type FuFilters = {
   view: FuView;
@@ -19,29 +20,37 @@ export type FuFilters = {
   to?: string;
   type?: "new" | "recurring";
   employee?: string;
+  /** Next step key (THANKS, DAY1…). */
+  step?: string;
   page: number;
 };
 
 export const FU_PAGE_SIZE = 50;
 
-function viewWhere(view: FuView, now: Date): Prisma.FollowupCustomerWhereInput {
-  const start = contactPeriodStart(now);
+const asDay = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
+
+function viewWhere(view: FuView, today: string): Prisma.FollowupCustomerWhereInput {
+  const t = asDay(today);
   switch (view) {
-    case "pending":
-      return { pendingSince: { not: null } };
-    case "recent":
-      return { pendingSince: null, lastContactAt: { gt: start } };
-    case "expired":
-      return { pendingSince: null, lastContactAt: { lte: start } };
+    case "due":
+      return { optedOutAt: null, nextDueOn: { lte: t } };
+    case "overdue":
+      return { optedOutAt: null, nextDueOn: { lt: t } };
+    case "upcoming":
+      return { optedOutAt: null, nextDueOn: { gt: t } };
+    case "new":
+      return { orderCount: { lte: 1 } };
     case "recurring":
       return { orderCount: { gt: 1 } };
+    case "stopped":
+      return { optedOutAt: { not: null } };
     default:
       return {};
   }
 }
 
-function filterWhere(f: FuFilters, now: Date): Prisma.FollowupCustomerWhereInput {
-  const and: Prisma.FollowupCustomerWhereInput[] = [viewWhere(f.view, now)];
+function filterWhere(f: FuFilters, today: string): Prisma.FollowupCustomerWhereInput {
+  const and: Prisma.FollowupCustomerWhereInput[] = [viewWhere(f.view, today)];
   const q = f.q?.trim();
   if (q) {
     const digits = q.replace(/\D/g, "");
@@ -56,24 +65,17 @@ function filterWhere(f: FuFilters, now: Date): Prisma.FollowupCustomerWhereInput
     and.push({ OR: or });
   }
   if (f.from || f.to) {
-    and.push({
-      orders: {
-        some: {
-          deliveredOn: {
-            ...(f.from ? { gte: new Date(`${f.from}T00:00:00Z`) } : {}),
-            ...(f.to ? { lte: new Date(`${f.to}T00:00:00Z`) } : {}),
-          },
-        },
-      },
-    });
+    and.push({ orders: { some: { deliveredOn: { ...(f.from ? { gte: asDay(f.from) } : {}), ...(f.to ? { lte: asDay(f.to) } : {}) } } } });
   }
   if (f.type === "recurring") and.push({ orderCount: { gt: 1 } });
   if (f.type === "new") and.push({ orderCount: { lte: 1 } });
   if (f.employee) and.push({ lastContactById: f.employee });
+  if (f.step) and.push({ nextStepKey: f.step });
   return { AND: and };
 }
 
 export type FuOrderDTO = { id: string; orderRef: string | null; productName: string; variation: string | null; deliveredOn: string; status: string | null; pending: boolean };
+export type FuStepDTO = { id: string; key: string; label: string; dueOn: string; templateId: string | null };
 
 export type FuCustomerRow = {
   id: string;
@@ -82,29 +84,41 @@ export type FuCustomerRow = {
   fullName: string | null;
   phone: string;
   type: "NEW" | "RECURRING";
-  status: FollowupStatus;
-  /** Contacted within the last 30 days (shown on pending customers so nobody messages twice). */
+  state: SequenceState;
+  /** The step waiting now or next (null when the sequence is finished or stopped). */
+  nextStep: FuStepDTO | null;
+  /** Messaged within the last 30 days (shown so nobody messages twice by mistake). */
   recentlyContacted: boolean;
   latestPurchaseOn: string | null;
   orderCount: number;
   lastContactAt: string | null;
   lastContactBy: FuPerson | null;
-  /** Newest first. `pending` = part of the open follow-up. */
+  optedOutReason: string | null;
+  /** Newest first. `pending` = part of the current follow-up sequence. */
   orders: FuOrderDTO[];
 };
 
 const rowInclude = {
   lastContactBy: person,
+  steps: { where: { status: "OPEN" }, orderBy: { dueOn: "asc" }, take: 1, select: { id: true, key: true, dueOn: true, cycleId: true } },
   orders: {
     orderBy: [{ deliveredOn: "desc" }, { createdAt: "asc" }],
     take: 100,
-    select: { id: true, orderRef: true, productName: true, variation: true, deliveredOn: true, status: true, cycle: { select: { closedAt: true } } },
+    select: { id: true, orderRef: true, productName: true, variation: true, deliveredOn: true, status: true, cycleId: true },
   },
 } satisfies Prisma.FollowupCustomerInclude;
 
 type RowSource = Prisma.FollowupCustomerGetPayload<{ include: typeof rowInclude }>;
+type ConfigLite = { key: string; label: string; templateId: string | null };
 
-function toRow(c: RowSource, now: Date): FuCustomerRow {
+export async function stepConfigList(): Promise<(ConfigLite & { offsetDays: number; order: number; active: boolean })[]> {
+  return db.followupStepConfig.findMany({ orderBy: { order: "asc" }, select: { key: true, label: true, templateId: true, offsetDays: true, order: true, active: true } });
+}
+
+function toRow(c: RowSource, today: string, now: Date, configs: ConfigLite[]): FuCustomerRow {
+  const open = c.steps[0];
+  const cfg = open ? configs.find((k) => k.key === open.key) : undefined;
+  const nextDueOn = day(c.nextDueOn);
   return {
     id: c.id,
     version: c.version,
@@ -112,12 +126,14 @@ function toRow(c: RowSource, now: Date): FuCustomerRow {
     fullName: c.fullName,
     phone: c.phone,
     type: customerType(c.orderCount),
-    status: followupStatus(c, now),
+    state: sequenceState({ optedOutAt: c.optedOutAt, nextDueOn }, today),
+    nextStep: open && !c.optedOutAt ? { id: open.id, key: open.key, label: cfg?.label ?? open.key, dueOn: day(open.dueOn)!, templateId: cfg?.templateId ?? null } : null,
     recentlyContacted: isWithinContactPeriod(c.lastContactAt, now),
     latestPurchaseOn: day(c.latestPurchaseOn),
     orderCount: c.orderCount,
     lastContactAt: iso(c.lastContactAt),
     lastContactBy: c.lastContactBy,
+    optedOutReason: c.optedOutReason,
     orders: c.orders.map((o) => ({
       id: o.id,
       orderRef: o.orderRef,
@@ -125,28 +141,43 @@ function toRow(c: RowSource, now: Date): FuCustomerRow {
       variation: o.variation,
       deliveredOn: day(o.deliveredOn)!,
       status: o.status,
-      pending: Boolean(c.pendingSince && o.cycle && !o.cycle.closedAt),
+      pending: Boolean(open && o.cycleId === open.cycleId),
     })),
   };
 }
 
 /** One page of customers (server-side filtering + paging; never the whole list). */
 export async function listFollowupCustomers(f: FuFilters, now = new Date()) {
-  const where = filterWhere(f, now);
-  const byContact = f.view === "recent" || f.view === "expired";
-  const orderBy: Prisma.FollowupCustomerOrderByWithRelationInput[] = byContact
-    ? [{ lastContactAt: "desc" }, { id: "asc" }]
-    : [{ latestPurchaseOn: { sort: "desc", nulls: "last" } }, { pendingSince: { sort: "desc", nulls: "last" } }, { id: "asc" }];
-  const [total, rows] = await Promise.all([
+  const today = dhakaDate(now);
+  const where = filterWhere(f, today);
+  const orderBy: Prisma.FollowupCustomerOrderByWithRelationInput[] =
+    f.view === "upcoming"
+      ? [{ nextDueOn: "asc" }, { id: "asc" }]
+      : f.view === "stopped"
+        ? [{ optedOutAt: "desc" }, { id: "asc" }]
+        : [{ latestPurchaseOn: { sort: "desc", nulls: "last" } }, { id: "asc" }];
+  const [total, rows, configs] = await Promise.all([
     db.followupCustomer.count({ where }),
     db.followupCustomer.findMany({ where, orderBy, skip: (f.page - 1) * FU_PAGE_SIZE, take: FU_PAGE_SIZE, include: rowInclude }),
+    stepConfigList(),
   ]);
-  return { total, pages: Math.max(1, Math.ceil(total / FU_PAGE_SIZE)), rows: rows.map((c) => toRow(c, now)) };
+  return { total, pages: Math.max(1, Math.ceil(total / FU_PAGE_SIZE)), rows: rows.map((c) => toRow(c, today, now, configs)) };
 }
 
 export async function followupCounts(now = new Date()) {
-  const [all, pending, recent, recurring, expired] = await Promise.all(FU_VIEWS.map((v) => db.followupCustomer.count({ where: viewWhere(v, now) })));
-  return { all: all!, pending: pending!, recent: recent!, recurring: recurring!, expired: expired! };
+  const today = dhakaDate(now);
+  const t = asDay(today);
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
+  const startToday = new Date(`${today}T00:00:00+06:00`);
+  const [counts, dueToday, sentToday, sentWeek, byStep] = await Promise.all([
+    Promise.all(FU_VIEWS.map((v) => db.followupCustomer.count({ where: viewWhere(v, today) }))),
+    db.followupCustomer.count({ where: { optedOutAt: null, nextDueOn: t } }),
+    db.followupContact.count({ where: { contactedAt: { gte: startToday } } }),
+    db.followupContact.count({ where: { contactedAt: { gte: weekAgo } } }),
+    db.followupCustomer.groupBy({ by: ["nextStepKey"], where: { optedOutAt: null, nextDueOn: { lte: t } }, _count: { _all: true } }),
+  ]);
+  const v = Object.fromEntries(FU_VIEWS.map((k, i) => [k, counts[i]!])) as Record<FuView, number>;
+  return { ...v, dueToday, sentToday, sentWeek, dueByStep: Object.fromEntries(byStep.map((b) => [b.nextStepKey ?? "", b._count._all])) as Record<string, number> };
 }
 
 /** People who can be picked in the "Contacted by" filter: anyone who recorded a contact. */
@@ -160,44 +191,90 @@ export type FuContactDTO = {
   contactedAt: string;
   employee: FuPerson;
   templateName: string | null;
+  /** Which step of the sequence (label), or null for an extra message. */
+  stepLabel: string | null;
   message: string | null;
   note: string | null;
   products: string[];
   orderRefs: string[];
-  /** Is this the contact whose 30-day period is running now? */
-  active: boolean;
+};
+
+export type FuSequenceStepDTO = {
+  id: string;
+  key: string;
+  label: string;
+  dueOn: string;
+  status: "OPEN" | "DONE" | "SKIPPED" | "CANCELLED";
+  doneAt: string | null;
+  reason: string | null;
+  sentBy: string | null;
 };
 
 export async function getFollowupCustomer(id: string, now = new Date()) {
-  const c = await db.followupCustomer.findUnique({
-    where: { id },
-    include: {
-      ...rowInclude,
-      orders: { ...rowInclude.orders, take: 500 },
-      contacts: { orderBy: [{ contactedAt: "desc" }, { id: "desc" }], include: { employee: person } },
-    },
-  });
+  const today = dhakaDate(now);
+  const [c, configs] = await Promise.all([
+    db.followupCustomer.findUnique({
+      where: { id },
+      include: {
+        ...rowInclude,
+        orders: { ...rowInclude.orders, take: 500 },
+        contacts: { orderBy: [{ contactedAt: "desc" }, { id: "desc" }], include: { employee: person } },
+        cycles: {
+          where: { steps: { some: {} } },
+          orderBy: [{ deliveredOn: { sort: "desc", nulls: "last" } }, { openedAt: "desc" }],
+          take: 3,
+          select: {
+            id: true,
+            deliveredOn: true,
+            closedAt: true,
+            steps: { orderBy: { dueOn: "asc" }, select: { id: true, key: true, dueOn: true, status: true, doneAt: true, reason: true, contact: { select: { employee: { select: { name: true } } } } } },
+            orders: { select: { productName: true } },
+          },
+        },
+      },
+    }),
+    stepConfigList(),
+  ]);
   if (!c) return null;
+  const label = (key: string | null) => (key ? (configs.find((k) => k.key === key)?.label ?? key) : null);
   const refs = new Map(c.orders.map((o) => [o.id, o.orderRef]));
-  const latestId = c.contacts[0]?.id;
   return {
-    ...toRow(c, now),
+    ...toRow(c, today, now, configs),
     email: c.email,
     phoneRaw: c.phoneRaw,
     firstPurchaseOn: day(c.firstPurchaseOn),
     productCount: c.productCount,
+    optedOutAt: iso(c.optedOutAt),
     createdAt: c.createdAt.toISOString(),
+    sequences: c.cycles.map((y) => ({
+      id: y.id,
+      deliveredOn: day(y.deliveredOn),
+      ended: Boolean(y.closedAt),
+      products: [...new Set(y.orders.map((o) => o.productName))],
+      steps: y.steps.map(
+        (st): FuSequenceStepDTO => ({
+          id: st.id,
+          key: st.key,
+          label: label(st.key)!,
+          dueOn: day(st.dueOn)!,
+          status: st.status as FuSequenceStepDTO["status"],
+          doneAt: iso(st.doneAt),
+          reason: st.reason,
+          sentBy: st.contact?.employee.name ?? null,
+        }),
+      ),
+    })),
     contacts: c.contacts.map(
       (k): FuContactDTO => ({
         id: k.id,
         contactedAt: k.contactedAt.toISOString(),
         employee: k.employee,
         templateName: k.templateName,
+        stepLabel: label(k.stepKey),
         message: k.message,
         note: k.note,
         products: k.products,
         orderRefs: [...new Set(k.orderIds.map((o) => refs.get(o)).filter((r): r is string => Boolean(r)))],
-        active: k.id === latestId && isWithinContactPeriod(k.contactedAt, now),
       }),
     ),
   };
@@ -230,6 +307,8 @@ export type FuImportDTO = {
   invalidPhones: number;
   failed: number;
   newFollowups: number;
+  notDelivered: number;
+  source: string;
   failedKept: number;
 };
 
@@ -256,6 +335,8 @@ export async function listImports(opts: { userId?: string; take?: number } = {},
     invalidPhones: i.invalidPhones,
     failed: i.failed,
     newFollowups: i.newFollowups,
+    notDelivered: i.notDelivered,
+    source: i.source,
     failedKept: Array.isArray(i.failedRows) ? i.failedRows.length : 0,
   }));
 }
@@ -280,11 +361,27 @@ export async function contactActivity(from: string, to: string) {
   };
 }
 
+/** Messages per step in a date range (for the team report). */
+export async function contactsByStep(from: string, to: string) {
+  const range = { gte: new Date(`${from}T00:00:00+06:00`), lt: new Date(new Date(`${to}T00:00:00+06:00`).getTime() + 86_400_000) };
+  const [rows, configs] = await Promise.all([db.followupContact.groupBy({ by: ["stepKey"], where: { contactedAt: range }, _count: { _all: true } }), stepConfigList()]);
+  return [...configs.map((k) => ({ key: k.key, label: k.label, count: rows.find((r) => r.stepKey === k.key)?._count._all ?? 0 })), { key: "", label: "Extra messages", count: rows.find((r) => !r.stepKey)?._count._all ?? 0 }];
+}
+
 export async function recentContacts(take = 8) {
   const list = await db.followupContact.findMany({
     orderBy: [{ contactedAt: "desc" }, { id: "desc" }],
     take,
     include: { employee: person, customer: { select: { id: true, firstName: true, phone: true } } },
   });
-  return list.map((k) => ({ id: k.id, contactedAt: k.contactedAt.toISOString(), employee: k.employee, customer: k.customer, products: k.products, templateName: k.templateName }));
+  const configs = await stepConfigList();
+  return list.map((k) => ({
+    id: k.id,
+    contactedAt: k.contactedAt.toISOString(),
+    employee: k.employee,
+    customer: k.customer,
+    products: k.products,
+    templateName: k.templateName,
+    stepLabel: k.stepKey ? (configs.find((c) => c.key === k.stepKey)?.label ?? k.stepKey) : null,
+  }));
 }

@@ -19,7 +19,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 
 type Parsed = { fileName: string; headers: string[]; rows: string[][] };
 type Totals = Omit<ChunkResult, never>;
-const ZERO: Totals = { rows: 0, imported: 0, newCustomers: 0, updatedCustomers: 0, duplicates: 0, invalidPhones: 0, failed: 0, newFollowups: 0 };
+const ZERO: Totals = { rows: 0, imported: 0, newCustomers: 0, updatedCustomers: 0, duplicates: 0, invalidPhones: 0, failed: 0, newFollowups: 0, notDelivered: 0 };
 
 function mapRow(cells: string[], i: number, m: ColumnMapping): RawImportRow & { cells: string[] } {
   const get = (f: ImportField) => (m[f] === undefined ? undefined : (cells[m[f]!] ?? "").slice(0, 900));
@@ -64,7 +64,7 @@ function chunk(rows: (RawImportRow & { cells: string[] })[]) {
   return out;
 }
 
-export function Importer() {
+export function Importer({ source = "CSV" }: { source?: "CSV" | "PATHAO" }) {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
@@ -98,16 +98,18 @@ export function Importer() {
     let ok = 0;
     let badPhone = 0;
     let other = 0;
+    let notDelivered = 0;
     const phones = new Set<string>();
     const results = mapped.map((r) => validateRow(r, dateOrder));
     for (const r of results) {
       if (r.ok) {
         ok++;
         phones.add(r.line.phone);
-      } else if (r.invalidPhone) badPhone++;
+      } else if (r.notDelivered) notDelivered++;
+      else if (r.invalidPhone) badPhone++;
       else other++;
     }
-    return { ok, badPhone, other, customers: phones.size, sample: results.slice(0, 12) };
+    return { ok, badPhone, other, notDelivered, customers: phones.size, sample: results.slice(0, 12) };
   }, [mapped, mapping, dateOrder]);
 
   async function run(fromChunk = 0) {
@@ -118,7 +120,7 @@ export function Importer() {
     setProgress({ done: fromChunk, total: chunks.length });
     let id = importId;
     if (!id) {
-      const s = await startImportAction({ fileName: parsed.fileName.slice(0, 200), headers: parsed.headers.slice(0, 200).map((h) => h.slice(0, 300)), totalRows: mapped.length });
+      const s = await startImportAction({ source, fileName: parsed.fileName.slice(0, 200), headers: parsed.headers.slice(0, 200).map((h) => h.slice(0, 300)), totalRows: mapped.length });
       if (!s.ok || !s.data) {
         setRunError(s.ok ? "Could not start the import." : s.error);
         setPhase("error");
@@ -212,7 +214,7 @@ export function Importer() {
           {phase === "done" ? (
             <>
               <Button asChild>
-                <Link href="/followup/customers?view=pending">See pending follow-ups</Link>
+                <Link href="/followup/customers?view=due">See messages due</Link>
               </Button>
               <Button variant="outline" onClick={reset}>
                 Import another file
@@ -302,6 +304,12 @@ export function Importer() {
                 · <span className="num font-semibold text-rose-700">{check.badPhone}</span> invalid phone numbers
               </>
             ) : null}
+            {check.notDelivered ? (
+              <>
+                {" "}
+                · <span className="num font-semibold text-slate-900">{check.notDelivered}</span> not delivered (returns, cancellations — skipped)
+              </>
+            ) : null}
             {check.other ? (
               <>
                 {" "}
@@ -369,13 +377,14 @@ export function Summary({ totals }: { totals: Totals }) {
     ["Orders imported", totals.imported, "text-emerald-800"],
     ["New customers", totals.newCustomers],
     ["Existing customers updated", totals.updatedCustomers],
-    ["Follow-ups opened / updated", totals.newFollowups],
+    ["Follow-up sequences started", totals.newFollowups],
     ["Duplicates skipped", totals.duplicates],
+    ["Not delivered (skipped)", totals.notDelivered],
     ["Invalid phone numbers", totals.invalidPhones, totals.invalidPhones ? "text-rose-700" : undefined],
     ["Failed rows (incl. invalid phones)", totals.failed, totals.failed ? "text-rose-700" : undefined],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       {items.map(([label, value, tone]) => (
         <div key={label} className="surface rounded-panel px-3.5 py-3">
           <dt className="text-meta font-normal text-slate-600">{label}</dt>

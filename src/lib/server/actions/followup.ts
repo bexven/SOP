@@ -6,14 +6,19 @@ import {
   importChunkSchema,
   recordContactSchema,
   recordContactsSchema,
+  resumeFollowupsSchema,
+  skipStepSchema,
   startImportSchema,
+  stepConfigsSchema,
+  stopFollowupsSchema,
   templateActiveSchema,
   templateIdSchema,
   templateSchema,
 } from "@/lib/validation/followup";
 import { ActionError, defineAction } from "../action";
 import { db } from "../db";
-import { importRows, recordContact, type ChunkResult } from "../services/followup";
+import { stepConfigError } from "@/lib/domain/followup-sequence";
+import { importRows, recordContact, refreshFollowups, resumeFollowups, skipStep, stopFollowups, type ChunkResult } from "../services/followup";
 
 function revalidate() {
   revalidatePath("/followup", "layout");
@@ -24,8 +29,8 @@ function revalidate() {
 export const startImportAction = defineAction<typeof startImportSchema, { importId: string }>({
   capability: "followup.import",
   schema: startImportSchema,
-  run: async ({ fileName, headers, totalRows }, { user }) => {
-    const log = await db.followupImport.create({ data: { fileName, headers, totalRows, uploadedById: user.id }, select: { id: true } });
+  run: async ({ fileName, headers, totalRows, source }, { user }) => {
+    const log = await db.followupImport.create({ data: { fileName, headers, totalRows, source, uploadedById: user.id }, select: { id: true } });
     return { ok: true, data: { importId: log.id } };
   },
 });
@@ -51,6 +56,7 @@ export const finishImportAction = defineAction({
       data: { status: "DONE", finishedAt: new Date() },
     });
     if (!done.count) throw new ActionError("This import has already finished.");
+    await refreshFollowups();
     revalidate();
     return { ok: true, message: "Import finished" };
   },
@@ -63,9 +69,9 @@ export const recordContactAction = defineAction({
   capability: "followup.view",
   schema: recordContactSchema,
   run: async (input, { user }) => {
-    const { firstName } = await db.$transaction((tx) => recordContact(tx, user, input, new Date()));
+    const { firstName, stepKey } = await db.$transaction((tx) => recordContact(tx, user, input, new Date()));
     revalidate();
-    return { ok: true, message: `${firstName} marked as contacted · contact period runs 30 days` };
+    return { ok: true, message: stepKey ? `${firstName}: message recorded · next step scheduled` : `${firstName}: extra message recorded` };
   },
 });
 
@@ -80,7 +86,7 @@ export const recordContactsAction = defineAction<typeof recordContactsSchema, { 
     for (const c of customers) {
       try {
         await db.$transaction((tx) =>
-          recordContact(tx, user, { customerId: c.customerId, version: c.version, templateId: c.templateId, message: c.message, note: c.message ? null : "Marked as contacted from the list" }, now),
+          recordContact(tx, user, { customerId: c.customerId, version: c.version, stepId: c.stepId, templateId: c.templateId, message: c.message, note: c.message ? null : "Marked as contacted from the list" }, now),
         );
         done++;
       } catch (e) {
@@ -90,7 +96,7 @@ export const recordContactsAction = defineAction<typeof recordContactsSchema, { 
     }
     revalidate();
     if (!done) return { ok: false, error: skipped[0] ?? "Nothing was recorded." };
-    return { ok: true, message: `${done} customer${done === 1 ? "" : "s"} marked as contacted${skipped.length ? ` · ${skipped.length} skipped` : ""}`, data: { done, skipped } };
+    return { ok: true, message: `${done} message${done === 1 ? "" : "s"} recorded${skipped.length ? ` · ${skipped.length} skipped` : ""}`, data: { done, skipped } };
   },
 });
 
@@ -152,5 +158,54 @@ export const deleteTemplateAction = defineAction({
     await db.messageTemplate.delete({ where: { id } });
     revalidate();
     return { ok: true, message: "Template deleted · past messages keep their text" };
+  },
+});
+
+// ── Sequence ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export const skipStepAction = defineAction({
+  capability: "followup.view",
+  schema: skipStepSchema,
+  run: async ({ stepId, reason }) => {
+    await db.$transaction((tx) => skipStep(tx, stepId, reason, new Date()));
+    revalidate();
+    return { ok: true, message: "Step skipped" };
+  },
+});
+
+export const stopFollowupsAction = defineAction({
+  capability: "followup.view",
+  schema: stopFollowupsSchema,
+  run: async ({ customerId, reason }) => {
+    await db.$transaction((tx) => stopFollowups(tx, customerId, reason, new Date()));
+    revalidate();
+    return { ok: true, message: "Follow-ups stopped for this customer" };
+  },
+});
+
+export const resumeFollowupsAction = defineAction({
+  capability: "followup.view",
+  schema: resumeFollowupsSchema,
+  run: async ({ customerId }) => {
+    await db.$transaction((tx) => resumeFollowups(tx, customerId, new Date()));
+    await refreshFollowups();
+    revalidate();
+    return { ok: true, message: "Follow-ups resumed" };
+  },
+});
+
+/** Step names, days and templates. Changes apply to sequences that start from now on (existing due dates stay). */
+export const saveStepConfigsAction = defineAction({
+  capability: "followup.manage",
+  schema: stepConfigsSchema,
+  run: async ({ steps }) => {
+    const existing = await db.followupStepConfig.findMany({ select: { key: true, order: true } });
+    const known = new Map(existing.map((e) => [e.key, e.order]));
+    if (steps.some((s) => !known.has(s.key))) throw new ActionError("Unknown step. Reload the page.");
+    const err = stepConfigError(steps.map((s) => ({ ...s, order: known.get(s.key)! })));
+    if (err) throw new ActionError(err);
+    await db.$transaction(steps.map((s) => db.followupStepConfig.update({ where: { key: s.key }, data: { label: s.label, offsetDays: s.offsetDays, active: s.active, templateId: s.templateId } })));
+    revalidate();
+    return { ok: true, message: "Follow-up steps saved · new deliveries use them" };
   },
 });

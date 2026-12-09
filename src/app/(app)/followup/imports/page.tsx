@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/server/auth/current-user";
 import { listImports } from "@/lib/server/queries/followup";
 import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Import history" };
+export const metadata: Metadata = { title: "Syncs & imports" };
 
 export default async function ImportsPage() {
   const user = await requireUser();
@@ -25,7 +25,7 @@ export default async function ImportsPage() {
   return (
     <>
       <PageHeader
-        title="Import history"
+        title="Syncs & imports"
         description={manage ? "Every delivered-orders CSV, who uploaded it and what happened." : "Your delivered-orders CSV uploads."}
         actions={
           can(user, "followup.import") ? (
@@ -40,11 +40,11 @@ export default async function ImportsPage() {
       {imports.length === 0 ? (
         <EmptyState icon={UploadIcon} title="No imports yet" description="Upload a delivered-orders CSV to create customer profiles and pending follow-ups." />
       ) : (
-        <div className="surface relative overflow-x-auto rounded-panel">
+        <div className="surface relative overflow-x-auto rounded-panel" tabIndex={0} role="region" aria-label="Syncs and imports">
           <table className="w-full min-w-[60rem] text-left text-body">
             <thead className="border-b border-[var(--line)] bg-slate-50/70 text-meta text-slate-600">
               <tr>
-                {["File", "Uploaded", "Rows", "Imported", "New customers", "Updated", "Duplicates", "Invalid phones", "Failed", ""].map((h, i) => (
+                {["File", "Uploaded", "Rows", "Imported", "New customers", "Updated", "Duplicates", "Not delivered", "Invalid phones", "Failed", ""].map((h, i) => (
                   <th key={i} className="px-3 py-2 font-medium">
                     {h}
                   </th>
@@ -76,6 +76,7 @@ export default async function ImportsPage() {
                   <td className="num px-3 py-2">{i.newCustomers.toLocaleString()}</td>
                   <td className="num px-3 py-2">{i.updatedCustomers.toLocaleString()}</td>
                   <td className="num px-3 py-2">{i.duplicates.toLocaleString()}</td>
+                  <td className="num px-3 py-2">{i.notDelivered.toLocaleString()}</td>
                   <td className={`num px-3 py-2 ${i.invalidPhones ? "text-rose-700" : ""}`}>{i.invalidPhones.toLocaleString()}</td>
                   <td className={`num px-3 py-2 ${i.failed ? "text-rose-700" : ""}`}>{i.failed.toLocaleString()}</td>
                   <td className="px-3 py-2 text-right">

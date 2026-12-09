@@ -12,7 +12,7 @@ import type { FuPerson } from "@/lib/server/queries/followup";
 const ANY = "any";
 
 /** Search + filters for the customer list. Everything lives in the URL and is filtered on the server. */
-export function CustomerFilters({ employees }: { employees: FuPerson[] }) {
+export function CustomerFilters({ employees, steps }: { employees: FuPerson[]; steps: { key: string; label: string }[] }) {
   const router = useNavRouter();
   const sp = useSearchParams();
   const [q, setQ] = useState(sp.get("q") ?? "");
@@ -27,7 +27,7 @@ export function CustomerFilters({ employees }: { employees: FuPerson[] }) {
     router.replace(`/followup/customers?${next.toString()}`, { scroll: false });
   }
 
-  const active = ["q", "from", "to", "type", "employee"].some((k) => sp.get(k));
+  const active = ["q", "from", "to", "type", "employee", "step"].some((k) => sp.get(k));
 
   return (
     <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
@@ -51,6 +51,19 @@ export function CustomerFilters({ employees }: { employees: FuPerson[] }) {
           to
           <Input type="date" value={sp.get("to") ?? ""} onChange={(e) => go({ to: e.target.value || null })} className="h-9 w-[9.5rem]" aria-label="Delivered to" />
         </label>
+        <Select value={sp.get("step") ?? ANY} onValueChange={(v) => go({ step: v })}>
+          <SelectTrigger className="h-9 w-auto gap-2 whitespace-nowrap" aria-label="Next step">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY}>Any next step</SelectItem>
+            {steps.map((st) => (
+              <SelectItem key={st.key} value={st.key}>
+                Next: {st.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={sp.get("type") ?? ANY} onValueChange={(v) => go({ type: v })}>
           <SelectTrigger className="h-9 w-auto gap-2 whitespace-nowrap" aria-label="Customer type">
             <SelectValue />
@@ -80,7 +93,7 @@ export function CustomerFilters({ employees }: { employees: FuPerson[] }) {
             size="sm"
             onClick={() => {
               setQ("");
-              go({ q: null, from: null, to: null, type: null, employee: null });
+              go({ q: null, from: null, to: null, type: null, employee: null, step: null });
             }}
           >
             <XIcon /> Clear filters
