@@ -130,14 +130,14 @@ export type ColumnMapping = Partial<Record<ImportField, number>>;
 const GUESSES: Record<ImportField, RegExp[]> = {
   firstName: [/^first[\s_-]*name$/, /^billing[\s_-]*first[\s_-]*name$/, /^fname$/, /first/],
   lastName: [/^(billing[\s_-]*|shipping[\s_-]*)?(last|sur)[\s_-]*name$/, /^lname$/, /last[\s_-]*name|surname/],
-  fullName: [/^(customer|full|billing|shipping)?[\s_-]*name$/, /^customer([\s_-]*name)?$/, /^(?!.*\b(first|last|sur|product|item|file|user)).*name/],
-  phone: [/whats\s*app/, /^(billing[\s_-]*|shipping[\s_-]*|customer[\s_-]*)?(phone|mobile|contact|cell)/, /phone|mobile|cell|contact/, /^(?!.*\b(order|invoice|id|tracking|zip|post)).*(number|no\.?)$/],
-  productName: [/^product[\s_-]*(name|title)?$/, /^item[\s_-]*(name)?$/, /^(line[\s_-]*)?item/, /product|item/],
+  fullName: [/^(customer|full|billing|shipping|recipient|receiver)?[\s_-]*name$/, /^customer([\s_-]*name)?$/, /^(?!.*\b(first|last|sur|product|item|file|user)).*name/],
+  phone: [/whats\s*app/, /^(billing[\s_-]*|shipping[\s_-]*|customer[\s_-]*|recipient[\s_-]*|receiver[\s_-]*)?(phone|mobile|contact|cell)/, /phone|mobile|cell|contact/, /^(?!.*\b(order|invoice|id|tracking|zip|post)).*(number|no\.?)$/],
+  productName: [/^product[\s_-]*(name|title)?$/, /^item[\s_-]*(name|desc(ription)?)?$/, /^(line[\s_-]*)?item/, /product|item|parcel[\s_-]*desc|description/],
   deliveredOn: [/deliver/, /^(completed|fulfil+ed)[\s_-]*(date|at|on)?$/, /^date$/, /date/],
-  orderRef: [/^order[\s_-]*(id|no|number|#)$/, /^(order|invoice)$/, /^#$/, /order/],
+  orderRef: [/^order[\s_-]*(id|no|number|#)$/, /^consignment[\s_-]*(id|no)?$/, /^merchant[\s_-]*order[\s_-]*(id|no)?$/, /^(order|invoice)$/, /^#$/, /order|consignment/],
   variation: [/variation|variant|size|colou?r|option/],
   email: [/e-?mail/],
-  status: [/status/],
+  status: [/^(order[\s_-]*|delivery[\s_-]*|parcel[\s_-]*)?status$/, /status/],
 };
 
 /** Share of a column's non-empty sample values that pass `test` (0 when the column is empty). */
@@ -232,7 +232,18 @@ export type ImportLine = {
   dedupeKey: string;
 };
 
-export type RowResult = { ok: true; line: ImportLine } | { ok: false; row: number; reason: string; invalidPhone?: boolean };
+export type RowResult = { ok: true; line: ImportLine } | { ok: false; row: number; reason: string; invalidPhone?: boolean; notDelivered?: boolean };
+
+/**
+ * Only delivered parcels get follow-ups. An empty status counts as delivered (a "delivered orders" file); Pathao's
+ * Delivered / Partial Delivery / Paid count; Return, Cancelled, Pending, In transit, On hold and the like don't.
+ */
+export function isDeliveredStatus(status: string | null | undefined): boolean {
+  const s = (status ?? "").trim().toLowerCase();
+  if (!s) return true;
+  if (/return|cancel|fail|reject|hold|pending|transit|pick|hub|assign|request|lost|damage/.test(s)) return false;
+  return /deliver|complete|paid|success|done|fulfil/.test(s);
+}
 
 const clean = (v: string | undefined, max = 300) => {
   const t = (v ?? "").replace(/\s+/g, " ").trim();
@@ -241,6 +252,7 @@ const clean = (v: string | undefined, max = 300) => {
 
 /** Validates one row (the server re-runs this on every row it receives). */
 export function validateRow(r: RawImportRow, order: DateOrder = "DMY"): RowResult {
+  if (!isDeliveredStatus(r.status)) return { ok: false, row: r.row, reason: `Not delivered (status: ${(r.status ?? "").trim().slice(0, 40)})`, notDelivered: true };
   const phone = normalizePhone(r.phone);
   if (!phone.ok) return { ok: false, row: r.row, reason: phone.reason, invalidPhone: true };
   const productName = clean(r.productName);

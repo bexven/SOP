@@ -1012,6 +1012,12 @@ model FollowupCustomer {
   lastContactById  String?
   /// Bumped on every contact so two people confirming at once can't both record it.
   version          Int       @default(0)
+  /// "Stop follow-ups": no further sequence steps (and no new sequences) until resumed.
+  optedOutAt       DateTime?
+  optedOutReason   String?
+  /// Earliest open step of the follow-up sequence (Dhaka day) and which step it is; null = nothing waiting.
+  nextDueOn        DateTime? @db.Date
+  nextStepKey      String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -1019,8 +1025,10 @@ model FollowupCustomer {
   orders        FollowupOrder[]
   cycles        FollowupCycle[]
   contacts      FollowupContact[]
+  steps         FollowupStep[]
 
   @@index([latestPurchaseOn])
+  @@index([nextDueOn])
   @@index([pendingSince])
   @@index([lastContactAt])
   @@index([orderCount])
@@ -1054,14 +1062,18 @@ model FollowupOrder {
 
 /// A follow-up opportunity: opened by new purchases, closed by the contact that covered them.
 model FollowupCycle {
-  id         String    @id @default(cuid())
-  customerId String
-  openedAt   DateTime  @default(now())
-  closedAt   DateTime?
+  id          String    @id @default(cuid())
+  customerId  String
+  openedAt    DateTime  @default(now())
+  /// The sequence has ended (every step done / skipped, or cancelled by a newer purchase or Stop follow-ups).
+  closedAt    DateTime?
+  /// Delivery day the sequence counts from (the newest delivery in it).
+  deliveredOn DateTime? @db.Date
 
   customer FollowupCustomer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
   orders   FollowupOrder[]
   contacts FollowupContact[]
+  steps    FollowupStep[]
 
   @@index([customerId, closedAt])
 }
@@ -1078,6 +1090,9 @@ model FollowupContact {
   message      String?
   contactedAt  DateTime @default(now())
   cycleId      String?
+  /// The sequence step this message was (THANKS, DAY1, …); null = an extra message outside the sequence.
+  stepId       String?  @unique
+  stepKey      String?
   /// Order lines this contact covered (FollowupOrder ids) and their product names.
   orderIds     String[] @default([])
   products     String[] @default([])
@@ -1087,6 +1102,7 @@ model FollowupContact {
   employee User             @relation("FollowupContactEmployee", fields: [employeeId], references: [id])
   template MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   cycle    FollowupCycle?   @relation(fields: [cycleId], references: [id], onDelete: SetNull)
+  step     FollowupStep?    @relation(fields: [stepId], references: [id], onDelete: SetNull)
 
   @@index([customerId, contactedAt])
   @@index([employeeId, contactedAt])
@@ -1104,8 +1120,46 @@ model MessageTemplate {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  createdBy User?             @relation("MessageTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy User?                @relation("MessageTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
   contacts  FollowupContact[]
+  steps     FollowupStepConfig[]
+}
+
+/// The follow-up sequence: which messages are sent after a delivery, when, and with which template (Admins edit it).
+model FollowupStepConfig {
+  /// THANKS · DAY1 · DAY5 · MONTH1 · MONTH6 (more can be added later).
+  key        String           @id
+  label      String
+  /// Days after the delivery day.
+  offsetDays Int
+  order      Int
+  active     Boolean          @default(true)
+  templateId String?
+  updatedAt  DateTime         @updatedAt
+  template   MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+}
+
+/// One message of a customer's sequence. OPEN until sent (DONE), skipped (missed / by an employee) or cancelled
+/// (a newer purchase started a new sequence, or Stop follow-ups).
+model FollowupStep {
+  id         String    @id @default(cuid())
+  customerId String
+  cycleId    String
+  key        String
+  /// Day it becomes due (delivery day + offset).
+  dueOn      DateTime  @db.Date
+  status     String    @default("OPEN")
+  doneAt     DateTime?
+  reason     String?
+  createdAt  DateTime  @default(now())
+
+  customer FollowupCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  cycle    FollowupCycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  contact  FollowupContact?
+
+  @@unique([cycleId, key])
+  @@index([status, dueOn])
+  @@index([customerId, status])
 }
 
 /// One uploaded CSV of delivered orders (import log + summary + rows that failed).
@@ -1125,6 +1179,10 @@ model FollowupImport {
   failed           Int       @default(0)
   /// Customers whose follow-up opened or grew with this import.
   newFollowups     Int       @default(0)
+  /// Rows skipped because their status isn't delivered (e.g. Return, Cancelled).
+  notDelivered     Int       @default(0)
+  /// "CSV" (any file) or "PATHAO" (Sync with a Pathao export).
+  source           String    @default("CSV")
   /// [{ row, reason, cells }] for rows that were not imported (duplicates excluded).
   failedRows       Json      @default("[]")
   startedAt        DateTime  @default(now())

@@ -6,6 +6,7 @@ import {
   followupStatus,
   formatPhone,
   guessMapping,
+  isDeliveredStatus,
   mappingError,
   normalizePhone,
   opensFollowUp,
@@ -106,6 +107,19 @@ describe("validateRow", () => {
     expect(validateRow({ row: 4, firstName: "A", phone: "01712345678", productName: "", deliveredOn: "2026-12-01" })).toMatchObject({ ok: false, reason: "No product name" });
     expect(validateRow({ row: 5, firstName: "A", phone: "01712345678", productName: "X", deliveredOn: "soon" })).toMatchObject({ ok: false });
     expect(validateRow({ row: 6, phone: "01712345678", productName: "X", deliveredOn: "2026-12-01" })).toMatchObject({ ok: false, reason: "No customer name" });
+  });
+});
+
+describe("delivered status", () => {
+  it("keeps delivered rows and skips returns, cancellations and parcels on the way", () => {
+    for (const s of ["", "Delivered", "delivered", "Partial Delivery", "Partial_Delivery", "Paid", "Completed"]) expect(isDeliveredStatus(s), s).toBe(true);
+    for (const s of ["Return", "Returned", "Paid Return", "Cancelled", "Pending", "In Transit", "Pickup Requested", "On Hold", "Delivery Failed", "At the Sorting HUB"]) expect(isDeliveredStatus(s), s).toBe(false);
+    expect(validateRow({ row: 2, firstName: "A", phone: "01712345678", productName: "X", deliveredOn: "2026-12-01", status: "Return" })).toMatchObject({ ok: false, notDelivered: true });
+  });
+  it("recognises a Pathao export", () => {
+    const m = guessMapping(["Consignment ID", "Merchant Order ID", "Recipient Name", "Recipient Phone", "Recipient Address", "Item Description", "Order Status", "Delivered At"]);
+    // Consignment ID is always filled in on Pathao (Merchant Order ID often isn't).
+    expect(m).toMatchObject({ orderRef: 0, fullName: 2, phone: 3, productName: 5, status: 6, deliveredOn: 7 });
   });
 });
 
