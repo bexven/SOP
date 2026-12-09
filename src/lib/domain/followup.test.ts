@@ -29,6 +29,11 @@ describe("normalizePhone", () => {
       expect(phone(s), s).toBe("8801712345678");
     }
   });
+  it("cleans spreadsheet and typing quirks", () => {
+    for (const s of ["'+8801787965479", "=\"01787965479\"", "+88 01787-965479", "+88-01787965479", "881787965479", "8801787965479.0", "০১৭৮৭৯৬৫৪৭৯", "01787965479 / 01811223344", "01787965479, 01811223344", "Mobile: 01787 965479", "\u202a+880 1787-965479\u202c"]) {
+      expect(phone(s), s).toBe("8801787965479");
+    }
+  });
   it("rejects invalid and spreadsheet-mangled numbers", () => {
     expect(phone("")).toBeNull();
     expect(phone("0171234567")).toBeNull(); // 10 digits
@@ -111,6 +116,20 @@ describe("column mapping", () => {
     expect(m.fullName).toBeUndefined();
     expect(guessMapping(["Customer Name", "Phone", "Product", "Date"])).toMatchObject({ fullName: 0, phone: 1, productName: 2, deliveredOn: 3 });
     expect(mappingError(m)).toBeNull();
+  });
+  it("never takes the order number for the phone, and checks the values", () => {
+    const headers = ["Order Number", "Customer Name", "Email", "Customer Phone", "Address", "City", "Product", "Delivery Date"];
+    expect(guessMapping(headers)).toMatchObject({ orderRef: 0, phone: 3 });
+    // Headers give nothing away: the column whose values are phone numbers / dates wins.
+    const rows = [
+      ["ORD-261208-D2MWG", "Imran Khan", "", "'+8801787965479", "Savar", "Dhaka", "Pump", "08/12/2026"],
+      ["ORD-261208-L3FZR", "Sirajum Monira", "", "01708906708", "Banani", "Dhaka", "Lamp", "08/12/2026"],
+    ];
+    const m = guessMapping(["Ref", "Name", "E", "Contact info", "Addr", "City", "Product", "When"], rows);
+    expect(m.phone).toBe(3);
+    expect(m.deliveredOn).toBe(7);
+    const wrong = guessMapping(["Order Number", "Name", "Number 2", "Phone", "Address", "City", "Product", "Delivery Date"], [["ORD-1", "A", "", "01708906708", "x", "y", "z", "08/12/2026"]]);
+    expect(wrong.phone).toBe(3);
   });
   it("asks for the required columns", () => {
     expect(mappingError({})).toMatch(/phone/);

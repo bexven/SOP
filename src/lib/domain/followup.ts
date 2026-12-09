@@ -17,24 +17,35 @@ export type PhoneResult = { ok: true; phone: string } | { ok: false; reason: str
  * +88 01712 345678. Other countries only with an explicit + / 00 prefix (8–15 digits).
  */
 export function normalizePhone(raw: string | null | undefined): PhoneResult {
-  const input = (raw ?? "").trim();
+  // Bangla digits (০১৭১১…) → ASCII; spreadsheet text markers (a leading ' or =" … "), stray spaces.
+  let input = (raw ?? "")
+    .replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+    .trim()
+    .replace(/^=?["'`‘’]+|["'`‘’]+$/g, "")
+    .trim();
   if (!input) return { ok: false, reason: "No phone number" };
   // Scientific notation from spreadsheets (8.80171E+12) has lost digits — can't be trusted.
-  if (/e\+?\d+$/i.test(input)) return { ok: false, reason: "Phone number was turned into a number by the spreadsheet (e.g. 8.8E+12)" };
+  if (/^\d+(\.\d+)?e\+?\d+$/i.test(input)) return { ok: false, reason: "Phone number was turned into a number by the spreadsheet (e.g. 8.8E+12)" };
+  // Two numbers in one cell ("01711-111111 / 01811-222222"): use the first.
+  input = input.split(/\s*(?:[/,;|\n]|\bor\b)\s*/i).find((part) => /\d{6}/.test(part.replace(/\D/g, ""))) ?? input;
+  // A number stored as 8801711223344.0
+  input = input.replace(/\.0+$/, "");
   const international = /^\s*(\+|00)/.test(input);
   let digits = input.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
 
-  // Bangladesh: 880 + 1[3-9] + 8 digits. Also "88 0 1…" written as 8801… (same thing) and "880 01…" (extra 0).
+  // Bangladesh: 880 + 1[3-9] + 8 digits, from any of: +880 1…, +88 01…, 880 01…, 88 1… (0 dropped), 01…, 1….
   let bd: string | null = null;
   if (/^8800?1\d{9}$/.test(digits)) bd = "880" + digits.replace(/^8800?/, "");
+  else if (/^881\d{9}$/.test(digits)) bd = "880" + digits.slice(2);
   else if (/^01\d{9}$/.test(digits)) bd = "88" + digits;
   else if (/^1\d{9}$/.test(digits) && !international) bd = "880" + digits;
   if (bd) {
     return /^8801[3-9]\d{8}$/.test(bd) ? { ok: true, phone: bd } : { ok: false, reason: "Not a valid Bangladesh mobile number" };
   }
   if (international && digits.length >= 8 && digits.length <= 15 && !digits.startsWith("0")) return { ok: true, phone: digits };
-  return { ok: false, reason: "Not a valid WhatsApp number" };
+  return { ok: false, reason: digits.length ? "Not a valid WhatsApp number" : "No phone number" };
 }
 
 /** +880 1712-345678 for Bangladesh numbers, +<digits> otherwise. */
@@ -120,7 +131,7 @@ const GUESSES: Record<ImportField, RegExp[]> = {
   firstName: [/^first[\s_-]*name$/, /^billing[\s_-]*first[\s_-]*name$/, /^fname$/, /first/],
   lastName: [/^(billing[\s_-]*|shipping[\s_-]*)?(last|sur)[\s_-]*name$/, /^lname$/, /last[\s_-]*name|surname/],
   fullName: [/^(customer|full|billing|shipping)?[\s_-]*name$/, /^customer([\s_-]*name)?$/, /^(?!.*\b(first|last|sur|product|item|file|user)).*name/],
-  phone: [/whats\s*app/, /^(billing[\s_-]*)?(phone|mobile|contact|cell)/, /phone|mobile|number/],
+  phone: [/whats\s*app/, /^(billing[\s_-]*|shipping[\s_-]*|customer[\s_-]*)?(phone|mobile|contact|cell)/, /phone|mobile|cell|contact/, /^(?!.*\b(order|invoice|id|tracking|zip|post)).*(number|no\.?)$/],
   productName: [/^product[\s_-]*(name|title)?$/, /^item[\s_-]*(name)?$/, /^(line[\s_-]*)?item/, /product|item/],
   deliveredOn: [/deliver/, /^(completed|fulfil+ed)[\s_-]*(date|at|on)?$/, /^date$/, /date/],
   orderRef: [/^order[\s_-]*(id|no|number|#)$/, /^(order|invoice)$/, /^#$/, /order/],
@@ -129,12 +140,21 @@ const GUESSES: Record<ImportField, RegExp[]> = {
   status: [/status/],
 };
 
-/** Best guess of which CSV column holds each field (each column used once). */
-export function guessMapping(headers: readonly string[]): ColumnMapping {
+/** Share of a column's non-empty sample values that pass `test` (0 when the column is empty). */
+function columnScore(rows: readonly (readonly string[])[], col: number, test: (v: string) => boolean): number {
+  const values = rows.map((r) => (r[col] ?? "").trim()).filter(Boolean);
+  return values.length ? values.filter(test).length / values.length : 0;
+}
+
+/**
+ * Best guess of which CSV column holds each field (each column used once): by header name, then checked against the
+ * values — the phone column is the one whose values really are phone numbers, the delivery date the one with dates.
+ */
+export function guessMapping(headers: readonly string[], sampleRows: readonly (readonly string[])[] = []): ColumnMapping {
   const norm = headers.map((h) => key(h));
   const used = new Set<number>();
   const out: ColumnMapping = {};
-  const order: ImportField[] = ["firstName", "lastName", "phone", "deliveredOn", "orderRef", "email", "status", "variation", "productName", "fullName"];
+  const order: ImportField[] = ["orderRef", "firstName", "lastName", "phone", "deliveredOn", "email", "status", "variation", "productName", "fullName"];
   for (const field of order) {
     for (const re of GUESSES[field]) {
       const i = norm.findIndex((h, idx) => !used.has(idx) && re.test(h));
@@ -142,6 +162,32 @@ export function guessMapping(headers: readonly string[]): ColumnMapping {
         out[field] = i;
         used.add(i);
         break;
+      }
+    }
+  }
+  if (sampleRows.length) {
+    const sample = sampleRows.slice(0, 200);
+    const checks: [ImportField, (v: string) => boolean][] = [
+      ["phone", (v) => normalizePhone(v).ok],
+      ["deliveredOn", (v) => parseDeliveryDate(v) !== null],
+    ];
+    for (const [field, test] of checks) {
+      const current = out[field];
+      const currentScore = current === undefined ? 0 : columnScore(sample, current, test);
+      if (currentScore >= 0.6) continue;
+      // Pick the column whose values fit best (taking it from a weaker guess for another field if needed).
+      let best = -1;
+      let bestScore = 0;
+      for (let c = 0; c < headers.length; c++) {
+        const sc = columnScore(sample, c, test);
+        if (sc > bestScore) {
+          best = c;
+          bestScore = sc;
+        }
+      }
+      if (best >= 0 && bestScore >= 0.5 && bestScore > currentScore) {
+        for (const f of Object.keys(out) as ImportField[]) if (out[f] === best) delete out[f];
+        out[field] = best;
       }
     }
   }

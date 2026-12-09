@@ -88,7 +88,7 @@ export function Importer() {
     const rows = all.slice(1);
     if (rows.length > MAX_ROWS) return setFileError(`This file has ${rows.length.toLocaleString()} rows; import up to ${MAX_ROWS.toLocaleString()} at a time.`);
     setParsed({ fileName: file.name, headers, rows });
-    setMapping(guessMapping(headers));
+    setMapping(guessMapping(headers, rows));
     setPhase("map");
   }
 
@@ -258,7 +258,18 @@ export function Importer() {
                   ))}
                 </SelectContent>
               </Select>
-              {"hint" in f && f.hint ? <span className="font-normal text-slate-500">{f.hint}</span> : null}
+              {mapping[f.key] !== undefined ? (
+                <span className="truncate font-normal text-slate-500">
+                  e.g. {parsed!.rows.map((r) => (r[mapping[f.key]!] ?? "").trim()).find(Boolean) ?? "(empty)"}
+                  {f.key === "phone" ? (() => {
+                    const v = parsed!.rows.map((r) => (r[mapping.phone!] ?? "").trim()).find(Boolean);
+                    const p = normalizePhone(v);
+                    return p.ok ? ` → ${formatPhone(p.phone)}` : "";
+                  })() : null}
+                </span>
+              ) : "hint" in f && f.hint ? (
+                <span className="font-normal text-slate-500">{f.hint}</span>
+              ) : null}
             </label>
           ))}
           <label className="grid gap-1 text-meta text-slate-700">
