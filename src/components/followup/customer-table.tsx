@@ -178,6 +178,7 @@ export function CustomerTable({ rows, templates, nowIso, today, canContact }: { 
                           <span className="min-w-0 flex-1">
                             {o.productName}
                             {o.variation ? <span className="text-slate-500"> · {o.variation}</span> : null}
+                            {o.brand ? <span className="text-meta font-normal text-slate-500"> · {o.brand}</span> : null}
                           </span>
                           <span className="num text-meta font-normal text-slate-500">{o.orderRef ? `#${o.orderRef}` : "No order ID"}</span>
                           {o.pending ? <span className="text-meta font-semibold text-indigo-700">Current follow-up</span> : null}

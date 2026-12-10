@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { CheckCircle2Icon, InfoIcon, RefreshCwIcon } from "lucide-react";
+import { CheckCircle2Icon, RefreshCwIcon } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Importer } from "@/components/followup/importer";
+import { ReplibeeSettings, ReplibeeSyncButtons } from "@/components/followup/replibee-panel";
+import { maskKey } from "@/lib/domain/replibee";
+import { getReplibeeConfig, recentReplibeeEvents } from "@/lib/server/services/replibee";
 import { dayText, momentText } from "@/components/followup/tags";
 import { dhakaDate } from "@/lib/domain/followup";
 import { can } from "@/lib/domain/permissions";
@@ -12,6 +16,8 @@ import { requireUser } from "@/lib/server/auth/current-user";
 import { listImports } from "@/lib/server/queries/followup";
 
 export const metadata: Metadata = { title: "Sync" };
+// The first Replibee sync reads every delivered order.
+export const maxDuration = 300;
 
 /**
  * Sync with Pathao. Pathao's merchant API has no "list my parcels" call and its webhook doesn't carry the customer's
@@ -22,52 +28,94 @@ export default async function SyncPage() {
   const user = await requireUser();
   if (!can(user, "followup.import") && !can(user, "followup.manage")) redirect("/dashboard");
   const now = new Date();
-  const syncs = await listImports(can(user, "followup.manage") ? { take: 8 } : { userId: user.id, take: 8 }, now);
-  const last = syncs.find((s) => s.status === "DONE");
-  // The export should start a day before the last sync, so nothing delivered that day is missed (duplicates are skipped).
-  const fromDay = last ? dhakaDate(new Date(new Date(last.startedAt).getTime() - 86_400_000)) : null;
+  const manage = can(user, "followup.manage");
+  const [syncs, rb, events, h] = await Promise.all([
+    listImports(manage ? { take: 8 } : { userId: user.id, take: 8 }, now),
+    getReplibeeConfig(),
+    recentReplibeeEvents(10),
+    headers(),
+  ]);
+  const connected = Boolean(rb.apiKey && rb.brands.length);
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "sop.bexven.tech";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const webhookUrl = `${proto}://${host}/api/replibee/webhook`;
+  const last = rb.lastSyncResult;
+  const lastFile = syncs.find((s) => s.status === "DONE" && s.source !== "REPLIBEE");
+  const fromDay = lastFile ? dhakaDate(new Date(new Date(lastFile.startedAt).getTime() - 86_400_000)) : null;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <PageHeader title="Sync with Pathao" description="Bring delivered parcels into the follow-up list. New customers are created, existing ones get the new order, and each delivery starts its follow-up sequence." />
+      <PageHeader
+        title="Sync"
+        description="Delivered orders come from Replibee automatically: each delivery arrives by webhook, and the sync fills in anything missed. New customers are created, existing ones get the order, and each delivery starts its follow-up sequence."
+      />
 
-      <section className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="surface grid content-start gap-3 rounded-panel p-5">
-          <h2 className="flex items-center gap-2 text-section text-slate-900">
-            <RefreshCwIcon className="size-4 text-primary" aria-hidden /> {last ? "Daily sync" : "First sync"}
-          </h2>
+      <section aria-labelledby="rbs-h" className="surface grid gap-3 rounded-panel p-5">
+        <h2 id="rbs-h" className="flex items-center gap-2 text-section text-slate-900">
+          <RefreshCwIcon className="size-4 text-primary" aria-hidden /> Replibee
+          <span className={connected ? "text-meta font-normal text-emerald-800" : "text-meta font-normal text-amber-800"}>· {connected ? `connected (${rb.brands.map((b) => b.name).join(", ")})` : "not connected yet"}</span>
+        </h2>
+        {connected ? (
+          <>
+            <p className="text-body text-slate-700">
+              {rb.lastSyncAt ? (
+                <>
+                  Last sync <span className="font-medium">{momentText(rb.lastSyncAt.toISOString())}</span>
+                  {last ? ` — ${last.imported} new lines, ${last.newCustomers} new customers, ${last.newFollowups} follow-ups started` : ""}
+                  {last?.brands.some((b) => b.error) ? <span className="text-rose-700"> · {last.brands.filter((b) => b.error).map((b) => `${b.name}: ${b.error}`).join(" · ")}</span> : null}
+                  . It also runs by itself every 3 hours.
+                </>
+              ) : (
+                "Run the first sync to bring in every delivered order. After that, deliveries arrive by webhook and Sync now catches anything missed."
+              )}
+            </p>
+            <ReplibeeSyncButtons hasSynced={Boolean(rb.lastSyncAt)} />
+            {events.length ? (
+              <details className="text-body">
+                <summary className="cursor-pointer text-meta text-slate-700">Latest webhook deliveries ({events.length})</summary>
+                <ul className="mt-2 grid gap-1">
+                  {events.map((e) => (
+                    <li key={e.id} className="flex flex-wrap gap-x-2 text-meta font-normal text-slate-600">
+                      <span className="num">{momentText(e.receivedAt.toISOString())}</span>
+                      <span className="text-slate-900">{e.event}</span>
+                      {e.orderNumber ? <span className="num">{e.orderNumber}</span> : null}
+                      {e.brand ? <span>{e.brand}</span> : null}
+                      <span className={e.result === "failed" ? "text-rose-700" : e.result === "imported" ? "text-emerald-800" : ""}>{e.result}</span>
+                      {e.detail ? <span>— {e.detail}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : (
+              <p className="text-meta font-normal text-slate-500">No webhook deliveries yet.</p>
+            )}
+          </>
+        ) : (
+          <p className="text-body text-slate-700">{manage ? "Fill in the Replibee connection below, then run the first sync." : "An Admin needs to connect Replibee first. Until then, use the file import below."}</p>
+        )}
+      </section>
+
+      {manage ? <ReplibeeSettings maskedKey={maskKey(rb.apiKey)} brands={rb.brands} secretCount={rb.webhookSecrets.length} webhookUrl={webhookUrl} /> : null}
+
+      <details className="surface rounded-panel p-5" open={!connected}>
+        <summary className="cursor-pointer text-section text-slate-900">Backup: import a Pathao export or CSV file</summary>
+        <div className="mt-3 grid gap-3">
           <ol className="grid list-decimal gap-1.5 pl-5 text-body text-slate-700">
             <li>
-              In the <span className="font-medium">Pathao Merchant panel</span>, open your orders and filter{" "}
-              <span className="font-medium">status: Delivered</span>
-              {last ? (
+              In the <span className="font-medium">Pathao Merchant panel</span>, filter <span className="font-medium">status: Delivered</span>
+              {fromDay ? (
                 <>
                   {" "}
                   from <span className="font-medium">{dayText(fromDay)}</span> to today
                 </>
-              ) : (
-                " for all dates"
-              )}
-              .
+              ) : null}{" "}
+              and export it (save Excel files as CSV).
             </li>
-            <li>
-              <span className="font-medium">Export</span> the list. If it downloads as Excel, open it and save it as <span className="font-medium">CSV</span>.
-            </li>
-            <li>Choose the file below, check the preview and import. Parcels already synced are skipped, so overlapping dates are safe.</li>
+            <li>Choose the file below, check the preview and import. Orders already in the tool are skipped.</li>
           </ol>
+          <Importer source="PATHAO" />
         </div>
-        <aside className="grid content-start gap-2 rounded-panel border border-sky-200 bg-sky-50 p-4 text-body text-sky-900">
-          <p className="flex items-center gap-2 font-semibold">
-            <InfoIcon className="size-4" aria-hidden /> Why a file?
-          </p>
-          <p>
-            Pathao&apos;s merchant API can&apos;t list your parcels, and its delivery notification doesn&apos;t include the customer&apos;s phone or the product — so the export is the only complete source today.
-            When the website moves to WordPress, the sync can read orders from it automatically.
-          </p>
-        </aside>
-      </section>
-
-      <Importer source="PATHAO" />
+      </details>
 
       <section aria-labelledby="hist-h" className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -85,7 +133,7 @@ export default async function SyncPage() {
                 <UserAvatar name={s.uploadedBy.name} color={s.uploadedBy.avatarColor} imageId={s.uploadedBy.avatarAssetId} size="xs" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-slate-900">
-                    {s.fileName} <span className="text-meta text-slate-500">· {s.source === "PATHAO" ? "Pathao sync" : "CSV import"}</span>
+                    {s.fileName} <span className="text-meta text-slate-500">· {s.source === "REPLIBEE" ? "Replibee" : s.source === "PATHAO" ? "Pathao file" : "CSV import"}</span>
                   </span>
                   <span className="num block text-meta font-normal text-slate-500">
                     {momentText(s.startedAt)} · {s.uploadedBy.name}

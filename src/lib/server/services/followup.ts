@@ -241,6 +241,7 @@ export async function importRows(tx: Tx, importId: string, rows: (RawImportRow &
           dedupeKey: l.dedupeKey,
           productName: l.productName,
           variation: l.variation,
+          brand: l.brand,
           deliveredOn: asDay(l.deliveredOn),
           status: l.status,
           importId,

@@ -74,7 +74,7 @@ function filterWhere(f: FuFilters, today: string): Prisma.FollowupCustomerWhereI
   return { AND: and };
 }
 
-export type FuOrderDTO = { id: string; orderRef: string | null; productName: string; variation: string | null; deliveredOn: string; status: string | null; pending: boolean };
+export type FuOrderDTO = { id: string; orderRef: string | null; productName: string; variation: string | null; brand: string | null; deliveredOn: string; status: string | null; pending: boolean };
 export type FuStepDTO = { id: string; key: string; label: string; dueOn: string; templateId: string | null };
 
 export type FuCustomerRow = {
@@ -104,7 +104,7 @@ const rowInclude = {
   orders: {
     orderBy: [{ deliveredOn: "desc" }, { createdAt: "asc" }],
     take: 100,
-    select: { id: true, orderRef: true, productName: true, variation: true, deliveredOn: true, status: true, cycleId: true },
+    select: { id: true, orderRef: true, productName: true, variation: true, brand: true, deliveredOn: true, status: true, cycleId: true },
   },
 } satisfies Prisma.FollowupCustomerInclude;
 
@@ -139,6 +139,7 @@ function toRow(c: RowSource, today: string, now: Date, configs: ConfigLite[]): F
       orderRef: o.orderRef,
       productName: o.productName,
       variation: o.variation,
+      brand: o.brand,
       deliveredOn: day(o.deliveredOn)!,
       status: o.status,
       pending: Boolean(open && o.cycleId === open.cycleId),

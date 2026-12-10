@@ -21,8 +21,8 @@ const SAMPLE = {
   firstName: "Rahima",
   fullName: "Rahima Akter",
   lines: [
-    { productName: "Educational Toy", variation: null, deliveredOn: "2026-12-10", orderRef: "10452" },
-    { productName: "Baby Protector", variation: null, deliveredOn: "2026-12-10", orderRef: "10452" },
+    { productName: "Educational Toy", variation: null, deliveredOn: "2026-12-10", orderRef: "10452", brand: "Mr.WOW" },
+    { productName: "Baby Protector", variation: null, deliveredOn: "2026-12-10", orderRef: "10452", brand: "Mr.WOW" },
   ],
 };
 
@@ -187,7 +187,7 @@ function TemplateEditor({ value, pending, onClose, onSave }: { value: Editing; p
           <div className="grid content-start gap-1.5">
             <span className="text-meta text-slate-700">Preview</span>
             <p className="min-h-40 rounded-control bg-[#e7fbe6] px-3.5 py-3 text-body whitespace-pre-line text-slate-900">{renderTemplate(v.body, SAMPLE)}</p>
-            <p className="text-meta font-normal text-slate-500">Sample customer: Rahima Akter, order #10452.</p>
+            <p className="text-meta font-normal text-slate-500">Sample customer: Rahima Akter, order #10452 from Mr.WOW.</p>
           </div>
           <DialogFooter className="md:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>

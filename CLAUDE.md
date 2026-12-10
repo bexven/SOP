@@ -387,6 +387,21 @@ src/generated/     Prisma client (generated, git-ignored)
   `FollowupImport.notDelivered`). Excel (.xlsx) isn't read yet (needs a dependency the owner hasn't approved). WordPress can later
   feed the same import service.
 
+## Replibee sync (Dec 2026) — the main source for WhatsApp follow-up (Pathao / CSV files are the backup)
+- Replibee = the shop platform (TimTom, Mr.WOW). Merchant API `https://replibee.com/api/v1/merchant` (`X-API-Key`, `X-Brand-Id`,
+  300 calls/min, `GET /orders?status=&page=&per_page≤100`, newest first, no date filter). Orders carry customer name / phone, items,
+  status; **Pathao sets `delivered`**. No delivered date on the order: the webhook's `changes.delivered_at`, else `updated_at`.
+- `ReplibeeConfig` (one row: API key — never sent to the browser, brands `[{hashId, name}]`, webhook secrets, last sync, lock,
+  `connectedById` = whom automatic runs are logged under) · `ReplibeeEvent` (every webhook, de-duplicated by event id, + result) ·
+  `FollowupOrder.brand`. Admins (`followup.manage`) edit the connection on **Sync**; `followup.import` can sync.
+- **Webhook** `POST /api/replibee/webhook` (public in `proxy.ts`): `X-Webhook-Signature: t=…,v1=HMAC-SHA256(secret, t.body)`,
+  ±5 min (`verifySignature()` in `domain/replibee.ts`); bad → 401 (not retried). `delivered` / `partially_delivered` → imported with
+  `importRows` (daily "Replibee live — <day>" log); `returned` / `cancelled` / … after delivery → that order's unsent steps cancelled
+  (only when every product of that follow-up came back).
+- **Sync** (`syncReplibee`): "full" = every page of delivered + partially delivered per brand (first sync / Re-check all history);
+  "recent" = stops at the first page with nothing new. Also run by `/api/cron/morning` when the last sync is > 3 h old.
+  One customer per phone across brands; `{brand}` template placeholder. `REPLIBEE_API_URL` overrides the base URL (local tests only).
+
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document
   listener) or a push/replace from `useNavRouter()` (use it instead of `useRouter()` when navigating in code); finishes once

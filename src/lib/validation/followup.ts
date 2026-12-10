@@ -91,3 +91,13 @@ export const stepConfigsSchema = z.object({
     .min(1)
     .max(12),
 });
+
+export const replibeeConfigSchema = z.object({
+  /** Empty = keep the saved key. */
+  apiKey: z.string().trim().max(200).optional().transform((v) => v || null),
+  brands: z.array(z.object({ hashId: z.string().trim().min(1, "Brand ID is required").max(100), name: z.string().trim().min(1, "Brand name is required").max(60) })).max(10),
+  webhookSecrets: z.array(z.string().trim().max(200)).max(10),
+  /** Keep the saved webhook secrets (they're never sent to the browser). */
+  keepSecrets: z.boolean().default(false),
+});
+export const replibeeSyncSchema = z.object({ mode: z.enum(["full", "recent"]) });

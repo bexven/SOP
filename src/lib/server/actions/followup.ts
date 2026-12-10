@@ -6,6 +6,8 @@ import {
   importChunkSchema,
   recordContactSchema,
   recordContactsSchema,
+  replibeeConfigSchema,
+  replibeeSyncSchema,
   resumeFollowupsSchema,
   skipStepSchema,
   startImportSchema,
@@ -18,6 +20,8 @@ import {
 import { ActionError, defineAction } from "../action";
 import { db } from "../db";
 import { stepConfigError } from "@/lib/domain/followup-sequence";
+import { configErrors } from "@/lib/domain/replibee";
+import { getReplibeeConfig, syncReplibee, testReplibee, type SyncSummary } from "../services/replibee";
 import { importRows, recordContact, refreshFollowups, resumeFollowups, skipStep, stopFollowups, type ChunkResult } from "../services/followup";
 
 function revalidate() {
@@ -207,5 +211,53 @@ export const saveStepConfigsAction = defineAction({
     await db.$transaction(steps.map((s) => db.followupStepConfig.update({ where: { key: s.key }, data: { label: s.label, offsetDays: s.offsetDays, active: s.active, templateId: s.templateId } })));
     revalidate();
     return { ok: true, message: "Follow-up steps saved · new deliveries use them" };
+  },
+});
+
+// ── Replibee ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Admins: save the API key (kept if left empty), brands and webhook secrets. */
+export const saveReplibeeConfigAction = defineAction({
+  capability: "followup.manage",
+  schema: replibeeConfigSchema,
+  run: async ({ apiKey, brands, webhookSecrets, keepSecrets }, { user }) => {
+    const current = await getReplibeeConfig();
+    const next = { apiKey: apiKey ?? current.apiKey, brands, webhookSecrets: keepSecrets ? current.webhookSecrets : webhookSecrets.filter(Boolean) };
+    const errors = configErrors(next);
+    if (errors.length) throw new ActionError(errors[0]!);
+    await db.replibeeConfig.upsert({
+      where: { id: "default" },
+      create: { id: "default", ...next, connectedById: user.id },
+      update: { ...next, connectedById: user.id },
+    });
+    revalidate();
+    return { ok: true, message: "Replibee connection saved" };
+  },
+});
+
+const emptySchema = replibeeSyncSchema.partial();
+export const testReplibeeAction = defineAction<typeof emptySchema, { brand: string; ok: boolean; message: string }[]>({
+  capability: "followup.manage",
+  schema: emptySchema,
+  run: async () => {
+    const c = await getReplibeeConfig();
+    if (!c.apiKey || !c.brands.length) throw new ActionError("Save the API key and at least one brand first.");
+    const results = await testReplibee({ apiKey: c.apiKey, brands: c.brands });
+    return { ok: true, data: results, message: results.every((r) => r.ok) ? "Connection works" : "Some brands need attention" };
+  },
+});
+
+export const syncReplibeeAction = defineAction<typeof replibeeSyncSchema, SyncSummary>({
+  capability: "followup.import",
+  schema: replibeeSyncSchema,
+  run: async ({ mode }, { user }) => {
+    const s = await syncReplibee(mode, user.id);
+    revalidate();
+    const failedBrands = s.brands.filter((b) => b.error);
+    return {
+      ok: true,
+      data: s,
+      message: `${s.imported} new order line${s.imported === 1 ? "" : "s"} · ${s.newCustomers} new customers · ${s.newFollowups} follow-ups started${failedBrands.length ? ` · ${failedBrands.map((b) => b.name).join(", ")} failed` : ""}`,
+    };
   },
 });

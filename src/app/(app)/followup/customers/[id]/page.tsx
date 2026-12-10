@@ -125,6 +125,7 @@ export default async function FollowupCustomerPage({ params }: PageProps<"/follo
                 <span className="min-w-0 text-slate-900">
                   {o.productName}
                   {o.variation ? <span className="text-slate-500"> · {o.variation}</span> : null}
+                  {o.brand ? <span className="text-meta font-normal text-slate-500"> · {o.brand}</span> : null}
                   {o.status ? <span className="text-meta font-normal text-slate-500"> · {o.status}</span> : null}
                 </span>
                 <span className="num truncate text-slate-600">{o.orderRef ? `#${o.orderRef}` : "—"}</span>
