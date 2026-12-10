@@ -1044,6 +1044,8 @@ model FollowupOrder {
   dedupeKey   String   @unique
   productName String
   variation   String?
+  /// Shop brand the order came from (e.g. TimTom, Mr.WOW) — set by the Replibee sync.
+  brand       String?
   deliveredOn DateTime @db.Date
   status      String?
   importId    String?
@@ -1192,4 +1194,37 @@ model FollowupImport {
   orders     FollowupOrder[]
 
   @@index([startedAt])
+}
+
+/// Replibee (shop platform) connection for the WhatsApp follow-up sync. One row, id "default". Admins only.
+model ReplibeeConfig {
+  id             String    @id @default("default")
+  /// API key (X-API-Key). Never sent to the browser.
+  apiKey         String?
+  /// [{ hashId, name }] — the brands (businesses) to sync; X-Brand-Id per call.
+  brands         Json      @default("[]")
+  /// Webhook signing secrets (whsec_…), one per Replibee endpoint (each brand may have its own).
+  webhookSecrets String[]  @default([])
+  lastSyncAt     DateTime?
+  /// { mode, imported, newCustomers, … , error? } of the last sync.
+  lastSyncResult Json?
+  /// Set while a sync runs (stops a second one from starting at the same time).
+  syncStartedAt  DateTime?
+  /// The Admin who connected it: automatic syncs and webhooks are logged under them.
+  connectedById  String?
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Every Replibee webhook delivery we accepted (de-duplicated by its event id) and what we did with it.
+model ReplibeeEvent {
+  id          String   @id
+  event       String
+  brand       String?
+  orderNumber String?
+  /// imported · duplicate · ignored · returned · failed · test
+  result      String
+  detail      String?
+  receivedAt  DateTime @default(now())
+
+  @@index([receivedAt])
 }

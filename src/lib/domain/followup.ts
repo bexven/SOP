@@ -215,6 +215,8 @@ export type RawImportRow = {
   variation?: string;
   email?: string;
   status?: string;
+  /** Shop brand (Replibee sync). */
+  brand?: string | null;
 };
 
 export type ImportLine = {
@@ -229,6 +231,7 @@ export type ImportLine = {
   deliveredOn: string;
   orderRef: string | null;
   status: string | null;
+  brand: string | null;
   dedupeKey: string;
 };
 
@@ -281,6 +284,7 @@ export function validateRow(r: RawImportRow, order: DateOrder = "DMY"): RowResul
       deliveredOn,
       orderRef,
       status: clean(r.status, 40),
+      brand: clean(r.brand ?? undefined, 60),
       dedupeKey: orderDedupeKey({ orderRef, phone: phone.phone, productName, variation, deliveredOn }),
     },
   };
@@ -357,13 +361,14 @@ export const PLACEHOLDERS = [
   { token: "{productnames}", hint: "Every product this follow-up covers" },
   { token: "{deliverydate}", hint: "Latest delivery date, e.g. 5 Dec 2026" },
   { token: "{orderid}", hint: "Order ID(s)" },
+  { token: "{brand}", hint: "Shop brand, e.g. Mr.WOW" },
 ] as const;
 
 export type TemplateVars = {
   firstName: string;
   fullName: string | null;
   /** Lines this message is about, newest first. */
-  lines: { productName: string; variation: string | null; deliveredOn: string; orderRef: string | null }[];
+  lines: { productName: string; variation: string | null; deliveredOn: string; orderRef: string | null; brand?: string | null }[];
 };
 
 export function joinNames(names: readonly string[]): string {
@@ -388,6 +393,7 @@ export function renderTemplate(body: string, v: TemplateVars): string {
     productnames: joinNames(products),
     deliverydate: latest ? formatDay(latest) : "",
     orderid: refs.join(", "),
+    brand: joinNames([...new Set(v.lines.map((l) => l.brand).filter((b): b is string => Boolean(b)))]),
   };
   return body.replace(/\{(\w+)\}/g, (all, name: string) => values[name.toLowerCase()] ?? all);
 }
