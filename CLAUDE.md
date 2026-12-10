@@ -343,64 +343,12 @@ src/generated/     Prisma client (generated, git-ignored)
   sent for review (`videosRequired()` / `videoCountError()` in `domain/labels.ts`); stored on `TaskSubmission.videoCount` and
   shown to the reviewer ("4 videos in the folder").
 
-## WhatsApp Follow-up module (Dec 2026)
-- **What**: post-delivery customer follow-up CRM. Sidebar section **WhatsApp Follow-up**: Follow-up dashboard (`/followup`), Customers
-  (`/followup/customers`, tabs All · Pending · Recently contacted · Recurring · Expired, server-side filters + 50/page), customer
-  profile (`/followup/customers/[id]`), Message templates (`/followup/templates`), Import history (`/followup/imports`, new import at
-  `/followup/imports/new`), failed-rows CSV at `/api/followup/imports/[id]/failed`.
-- **Permissions** (group "WhatsApp follow-up"): `followup.view` (use it, message, record contacts), `followup.import` (CSV) — both
-  Customer Support by default (migration `20261209090000_whatsapp_followup` updates that role) — and `followup.manage` (templates,
-  every import, team activity; Admins).
-- **Tables**: `FollowupCustomer` (one per normalized phone, unique; denormalised totals, `pendingSince`, `lastContactAt/ById`,
-  `version`), `FollowupOrder` (one per order line, unique `dedupeKey`), `FollowupCycle` (a follow-up: opened by new purchases, closed by
-  the contact), `FollowupContact` (permanent, employee-confirmed; message + template name snapshot), `MessageTemplate`, `FollowupImport`
-  (log, counters, failed rows JSON). The owner's "Post-delivery follow-up" template is inserted as the default by the migration.
-- **Rules** (`domain/followup.ts`, tested): `normalizePhone()` (BD formats → `8801XXXXXXXXX`; other countries only with +/00),
-  `parseDeliveryDate()` (ISO, day-first by default, month names), `orderDedupeKey()` (order ID + product + variation; without an ID:
-  phone + product + variation + day), `opensFollowUp()` (a new line opens / joins the customer's ONE open follow-up unless they were
-  contacted on or after its delivery day), `followupStatus()` (PENDING / RECENT ≤ 30 days / EXPIRED, from timestamps — nothing is
-  deleted), `renderTemplate()` ({firstname} {fullname} {productname} {productnames} {deliverydate} {orderid}), `whatsAppUrl()`.
-  CSV reader/writer in `domain/csv.ts` (no dependency).
-- **Import** (`services/followup.ts` `importRows`): the browser parses + maps columns + previews; rows go to the server in batches of
-  ≤400 (a customer's rows stay together) — each batch is one transaction: validate again → skip existing keys → create customers
-  (skipDuplicates) → `SELECT … FOR UPDATE` the batch's customers → attach lines to the open cycle → `createMany skipDuplicates` →
-  recompute totals in SQL. Parallel imports can't duplicate customers or orders.
-- **Contact** (`recordContact`): only after the employee confirms "Yes, I sent it" (or ticks customers + confirms); opening WhatsApp
-  records nothing. Guarded by `version` (two people confirming at once → one record, the other is told who). Sender = signed-in user.
-
-## WhatsApp follow-up sequence + Pathao sync (Dec 2026) — supersedes the single 30-day contact above
-- **Sequence per delivery** (`domain/followup-sequence.ts`, tested): steps from `FollowupStepConfig` (THANKS 0 · DAY1 1 · DAY5 5 ·
-  MONTH1 30 · MONTH6 180 days after the delivery day; name, days, template and on/off editable on Message templates → Follow-up
-  steps; changes apply to new sequences). `FollowupStep` (OPEN / DONE / SKIPPED / CANCELLED, `dueOn`). Rules: one message waits per
-  customer (an open step is skipped as missed once a later one is due); a late-imported delivery only keeps the steps still ahead;
-  a **newer** purchase starts a new sequence and cancels the old one's open steps (its products move over if Thank you wasn't sent);
-  **Stop follow-ups** (reason) cancels open steps and blocks new sequences until **Resume**. Customer `nextDueOn` / `nextStepKey`
-  are refreshed by `refreshCustomers()`; `refreshFollowups()` (cron + follow-up page loads + after imports) also gives old cycles
-  steps (Thank you = done if they were messaged).
-- **Messages**: the Message window uses the due step's template; confirming marks that step DONE (`FollowupContact.stepId/stepKey`);
-  a message with no step due is an "extra message" (or tick "count as <step> (sent early)").
-- **Tabs**: Due now · Overdue · Scheduled · All · New customers · Recurring · Stopped (+ "Next step" filter). Dashboard: All, New, Due
-  today, Overdue, Sent today, Recurring, due-by-step chips, latest messages, "Who sent what" (per employee + per step).
-- **Sync** (`/followup/sync`, nav "Sync"): Pathao's merchant API can't list parcels and its webhook has no phone / product, so the sync
-  reads **Pathao's delivered export (CSV)** with the same importer (`source = "PATHAO"`): Consignment ID = order ID, Recipient phone /
-  name, Item Description = product; rows whose status isn't delivered (Return, Cancelled, …) are skipped (`isDeliveredStatus()`,
-  `FollowupImport.notDelivered`). Excel (.xlsx) isn't read yet (needs a dependency the owner hasn't approved). WordPress can later
-  feed the same import service.
-
-## Replibee sync (Dec 2026) — the main source for WhatsApp follow-up (Pathao / CSV files are the backup)
-- Replibee = the shop platform (TimTom, Mr.WOW). Merchant API `https://replibee.com/api/v1/merchant` (`X-API-Key`, `X-Brand-Id`,
-  300 calls/min, `GET /orders?status=&page=&per_page≤100`, newest first, no date filter). Orders carry customer name / phone, items,
-  status; **Pathao sets `delivered`**. No delivered date on the order: the webhook's `changes.delivered_at`, else `updated_at`.
-- `ReplibeeConfig` (one row: API key — never sent to the browser, brands `[{hashId, name}]`, webhook secrets, last sync, lock,
-  `connectedById` = whom automatic runs are logged under) · `ReplibeeEvent` (every webhook, de-duplicated by event id, + result) ·
-  `FollowupOrder.brand`. Admins (`followup.manage`) edit the connection on **Sync**; `followup.import` can sync.
-- **Webhook** `POST /api/replibee/webhook` (public in `proxy.ts`): `X-Webhook-Signature: t=…,v1=HMAC-SHA256(secret, t.body)`,
-  ±5 min (`verifySignature()` in `domain/replibee.ts`); bad → 401 (not retried). `delivered` / `partially_delivered` → imported with
-  `importRows` (daily "Replibee live — <day>" log); `returned` / `cancelled` / … after delivery → that order's unsent steps cancelled
-  (only when every product of that follow-up came back).
-- **Sync** (`syncReplibee`): "full" = every page of delivered + partially delivered per brand (first sync / Re-check all history);
-  "recent" = stops at the first page with nothing new. Also run by `/api/cron/morning` when the last sync is > 3 h old.
-  One customer per phone across brands; `{brand}` template placeholder. `REPLIBEE_API_URL` overrides the base URL (local tests only).
+## WhatsApp follow-up — removed (Dec 2026)
+- A WhatsApp follow-up / Pathao / Replibee module was built and then **removed at the owner's request** (no pages, nav, permissions,
+  cron or webhooks remain). Its migrations (`20261209090000_whatsapp_followup`, `20261210090000_followup_sequence`,
+  `20261210150000_replibee_sync`) had already run, so the tables (`Followup*`, `MessageTemplate`, `Replibee*`) stay in the schema,
+  unused. Leftover `followup.*` keys in `User.permissions` are ignored (`can()` never asks; the Roles page drops unknown keys).
+  The full code is in git history (commits up to `45d1fe1`) if it's wanted again.
 
 ## Navigation feel (Nov 2026)
 - **Loading bar** (`components/shell/nav-progress.tsx`, in the app layout): starts on any same-site link click (document

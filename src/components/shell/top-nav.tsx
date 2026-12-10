@@ -31,7 +31,7 @@ export function TopNav({ items, user, badges, canSettings = false }: { items: Na
   const pathname = pending ?? current;
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const main = items.filter((i) => i.section === "main" || i.section === "followup");
+  const main = items.filter((i) => i.section === "main");
   const productsGroup = items.filter((i) => i.section === "products");
   const admin = items.filter((i) => i.section === "admin");
   const adminActive = admin.some((i) => isActive(pathname, i.href));

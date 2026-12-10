@@ -34,7 +34,7 @@ export const STAGE_DOT: Record<ProductStage, string> = {
 };
 
 /** Status-like tags read as ClickUp statuses: small caps, bold. */
-export const TAG = "h-[18px] px-1.5 text-[10.5px] font-semibold tracking-[0.03em] uppercase";
+const TAG = "h-[18px] px-1.5 text-[10.5px] font-semibold tracking-[0.03em] uppercase";
 
 export function StagePill({ stage, className }: { stage: ProductStage; className?: string }) {
   return (

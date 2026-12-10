@@ -986,9 +986,10 @@ model PushDevice {
   @@index([userId])
 }
 
-// ── WhatsApp follow-up ──────────────────────────────────────────────────────────────────────────────────
-// Customers of delivered orders (one per normalized WhatsApp number), their order lines, follow-up cycles and
-// the permanent log of employee-confirmed contacts. Rules live in src/lib/domain/followup*.ts.
+// ── WhatsApp follow-up (REMOVED Dec 2026 — tables kept, unused) ─────────────────────────────────────────
+// The module was removed at the owner's request. Its migrations had already run (live + staging), so these models and
+// the Replibee ones below stay to keep the schema in step with the database (migrations stay additive). No code reads
+// or writes them; drop them only with an explicit, owner-approved migration.
 
 /// One customer per normalized phone number (digits only, e.g. 8801712345678).
 model FollowupCustomer {

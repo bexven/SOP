@@ -1,10 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runDueReminders, runMorningDigest } from "@/lib/server/services/alerts";
-import { refreshFollowups } from "@/lib/server/services/followup";
-import { getReplibeeConfig, syncReplibee } from "@/lib/server/services/replibee";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 60;
 
 /**
  * Due reminders (every call) and the 10:00 (Dhaka) morning summary. Called by a scheduler: Vercel Cron
@@ -22,13 +20,6 @@ export async function GET(request: NextRequest) {
     console.error("[alerts] reminders", e);
     return { reminders: 0 };
   });
-  // WhatsApp follow-up: skip missed steps and refresh what's due today.
-  await refreshFollowups().catch((e) => console.error("[followup] refresh", e));
-  // Replibee safety net: every 3 hours pick up delivered orders a webhook may have missed.
-  const rb = await getReplibeeConfig().catch(() => null);
-  if (rb?.apiKey && rb.brands.length && (!rb.lastSyncAt || Date.now() - rb.lastSyncAt.getTime() > 3 * 60 * 60 * 1000)) {
-    await syncReplibee("recent").catch((e) => console.error("[replibee] sync", e));
-  }
   const result = await runMorningDigest();
   return NextResponse.json({ ok: true, ...reminders, ...result });
 }
